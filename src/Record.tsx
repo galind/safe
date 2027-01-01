@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Pencil, Trash2, X } from 'lucide-react'
 import {
+  blankWatch,
   fixedChoices,
   fieldKeys,
   fields,
@@ -120,110 +121,6 @@ export function DrawerNumber({ position }: { position: number }) {
   )
 }
 
-function IdentityFields({
-  values,
-  brands,
-  change,
-  showRequired = false,
-}: {
-  values: Pick<WatchInput, 'brand' | 'model'>
-  brands: Suggestions['brand']
-  change: (key: 'brand' | 'model', value: string) => void
-  showRequired?: boolean
-}) {
-  return (
-    <>
-      <ChoiceInput
-        field="brand"
-        choices={brands}
-        value={values.brand}
-        change={(value) => change('brand', value)}
-        showRequired={showRequired}
-      />
-      <label>
-        {fields.model}
-        {showRequired && ' *'}
-        <input
-          name="model"
-          value={values.model}
-          required
-          maxLength={limits.shortText}
-          pattern=".*\S.*"
-          title="Enter at least one non-space character"
-          onChange={(e) => change('model', e.target.value)}
-        />
-      </label>
-    </>
-  )
-}
-
-const firstTitles = {
-  collection: 'Add your first watch',
-  wishlist: 'Start your wishlist',
-  archive: 'Add a watch to the archive',
-}
-
-export function FirstWatch({
-  brands,
-  values,
-  change,
-  busy,
-  error,
-  conflict,
-  save,
-  expand,
-  reload,
-}: {
-  brands: Suggestions['brand']
-  values: WatchInput
-  change: (input: WatchInput) => void
-  busy: boolean
-  error: string
-  conflict: boolean
-  save: (input: WatchInput, files: File[]) => void
-  expand: () => void
-  reload: () => void
-}) {
-  return (
-    <section className="entry">
-      <DrawerNumber position={1} />
-      <h1>{firstTitles[values.status]}</h1>
-      <p>
-        Add photos, specifications and notes later or{' '}
-        <button className="expand" disabled={busy || conflict} onClick={expand}>
-          open the full editor
-        </button>
-        .
-      </p>
-      <form
-        autoComplete="off"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!busy && !conflict) save(values, [])
-        }}
-      >
-        <fieldset disabled={busy || conflict}>
-          <IdentityFields
-            values={values}
-            brands={brands}
-            change={(key, value) => change({ ...values, [key]: value })}
-          />
-          <button type="submit" className="primary">
-            <Plus />
-            {busy ? 'Saving…' : 'Add watch'}
-          </button>
-        </fieldset>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      {conflict && (
-        <button className="outline" onClick={reload}>
-          Reload collection
-        </button>
-      )}
-    </section>
-  )
-}
-
 function formValues(input: WatchInput) {
   return {
     ...input,
@@ -236,7 +133,7 @@ function formValues(input: WatchInput) {
 type EditorProps = {
   suggestions: Suggestions
   original?: Watch
-  draft: WatchInput
+  section: Section
   busy: boolean
   error: string
   conflict: boolean
@@ -246,7 +143,7 @@ type EditorProps = {
 
 export function Editor({
   original,
-  draft,
+  section,
   suggestions,
   busy,
   error,
@@ -254,7 +151,7 @@ export function Editor({
   save,
   cancel,
 }: EditorProps) {
-  const initial = formValues(original ?? draft)
+  const initial = formValues(original ?? blankWatch(section))
   const [values, set] = useState(initial)
   const [files, queue] = useState<File[]>([])
   const [warning, warn] = useState('')
@@ -298,6 +195,16 @@ export function Editor({
         </div>
       )
     }
+    if (k === 'model')
+      return (
+        <input
+          {...props}
+          required
+          maxLength={limits.shortText}
+          pattern=".*\S.*"
+          title="Enter at least one non-space character"
+        />
+      )
     if (k === 'notes') return <textarea {...props} rows={4} maxLength={limits.longText} />
     if (k === 'priceCents') {
       return (
@@ -346,7 +253,7 @@ export function Editor({
   }
 
   function input(k: Field) {
-    if (k === 'material' || k === 'seller') {
+    if (k === 'brand' || k === 'material' || k === 'seller') {
       return (
         <ChoiceInput
           key={k}
@@ -360,6 +267,7 @@ export function Editor({
     return (
       <label key={k} className={k === 'notes' ? 'span' : ''}>
         {fields[k]}
+        {k === 'model' && ' *'}
         {control(k)}
       </label>
     )
@@ -388,7 +296,8 @@ export function Editor({
       <h1 id="editor-title">{original ? 'Edit watch' : 'Add watch'}</h1>
       <fieldset disabled={busy}>
         <div className="inputs">
-          <IdentityFields values={values} brands={suggestions.brand} change={change} showRequired />
+          {input('brand')}
+          {input('model')}
           {input('reference')}
           {input('year')}
         </div>

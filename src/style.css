@@ -273,13 +273,10 @@ main.wrap {
   border-color: var(--accent);
 }
 /* Each plate is the watch's position before filtering the section. */
-.grid,
-.entry {
+.grid {
   border: 4px solid var(--seam);
   border-radius: 3px;
   box-shadow: 0 1px 0 var(--line);
-}
-.grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -430,63 +427,58 @@ main.wrap {
   color: var(--sub);
   margin: 12px 0 20px;
 }
-.entry {
-  position: relative;
+.empty-section {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  background: var(--surface);
-  min-height: clamp(332px, 34vw, 430px);
-  padding: 80px clamp(32px, 5vw, 72px) 54px;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 1px 0 var(--line);
+  min-height: calc(78svh - 130px);
+  padding: 48px 0;
+  text-align: center;
 }
-.entry .plate {
-  position: absolute;
-  top: clamp(21px, 2.7vw, 36px);
-  left: clamp(32px, 5vw, 72px);
-  right: clamp(32px, 5vw, 72px);
-}
-.entry h1 {
-  font-size: clamp(28px, 2.9vw, 36px);
-}
-.entry p:not([role]) {
-  color: var(--sub);
-  margin: 6px 0 26px;
-  font-size: clamp(13px, 1.1vw, 15px);
-}
-.entry p[role] {
-  margin-top: 16px;
-}
-.expand {
-  display: inline;
-  font: inherit;
-  min-height: 0;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--edge);
-}
-.entry form {
-  width: 100%;
-}
-.entry fieldset {
+.dial {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: clamp(12px, 1.5vw, 20px);
+  place-items: center;
+  width: 80px;
+  aspect-ratio: 1;
+  margin-bottom: 30px;
+  border-radius: 50%;
+  outline: 1px solid var(--line);
+  outline-offset: 6px;
+  color: var(--sub);
 }
-.entry label {
-  font-size: clamp(12px, 1.1vw, 14px);
-  color: var(--ink);
+.dial::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(from -1.75deg, var(--accent) 3.5deg, transparent 3.5deg),
+    repeating-conic-gradient(
+      from -1.25deg,
+      transparent,
+      var(--edge) 0.6deg 1.9deg,
+      transparent 2.5deg 30deg
+    );
+  mask: radial-gradient(closest-side, transparent 79%, black 81%);
 }
-.entry .primary {
+.dial svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.4;
+}
+.empty-section p {
+  max-width: 40ch;
+  margin: 10px 0 26px;
+  font-size: 15px;
+  line-height: 1.55;
+  text-wrap: balance;
+  color: var(--sub);
+}
+.empty-section .primary {
   min-height: 44px;
-}
-.entry .outline {
-  margin-top: 10px;
+  font-size: 14px;
 }
 .notice {
   position: fixed;
@@ -980,30 +972,9 @@ footer [role='alert'] {
     width: 75%;
     height: 83%;
   }
-  .entry {
-    padding: 30px 19px;
-  }
-  .entry .plate {
-    position: static;
-    margin-bottom: 20px;
-    width: 100%;
-  }
-  .entry fieldset {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .entry input {
-    margin-top: 4px;
-  }
-  .entry h1,
   .editor h1,
   .identity h1 {
     font-size: 25px;
-  }
-  .entry p:not([role]) {
-    margin-bottom: 19px;
-  }
-  .entry .primary {
-    margin-top: 8px;
   }
   .back {
     margin-top: -6px;
@@ -1104,9 +1075,6 @@ footer [role='alert'] {
   }
   .editor {
     padding-inline: 16px;
-  }
-  .entry {
-    padding-inline: 15px;
   }
   nav {
     gap: 4px;

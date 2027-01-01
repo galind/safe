@@ -4,7 +4,7 @@ Safe is a personal watch catalogue for a trusted home network. Each watch has it
 
 ![Safe on desktop, showing a sample collection](docs/desktop.png)
 
-[Watch details](docs/details.png) · [Phone collection](docs/phone.png) · [Installation, backup and recovery](docs/INSTALL.md)
+[Watch details](docs/details.png) · [Phone collection](docs/phone.png) · [Empty wishlist](docs/wishlist.png) · [Installation, backup and recovery](docs/INSTALL.md)
 
 ## Run with Docker Compose
 
@@ -27,7 +27,7 @@ docker compose up -d --no-build --wait
 
 ## Use the catalogue
 
-- Choose **Collection**, **Wishlist** or **Archive**. New watches go into the current section. Only brand and model are required. In an empty section, enter both directly or **open the full editor**. Use **Add watch** for later entries. To move a watch, open its details and change the section.
+- Choose **Collection**, **Wishlist** or **Archive**. Use the add button in the center of an empty section or **Add watch** in the header. Each watch starts in the selected section. Only brand and model are required. To move a watch, open its details and change the section.
 - Each section numbers its drawers from newest to oldest. A number marks a position in the section and stays the same while you search.
 - Add a reference and production year if known. **Specifications** contains case material, diameter and lug width. **Ownership** contains purchase date, price, seller, serial number, condition at purchase, box and papers. Use **Notes** for provenance and other details.
 - Start typing a brand, case material or seller to search across all three sections. Choose a suggestion or type a new value and save the watch. Safe ignores differences in capitalization and spacing when matching options. Custom options stay available while a watch uses them.

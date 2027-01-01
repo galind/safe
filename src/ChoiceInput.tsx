@@ -8,10 +8,9 @@ type Props = {
   choices: Map<string, string>
   value: string
   change: (value: string) => void
-  showRequired?: boolean
 }
 
-export function ChoiceInput({ field, choices, value, change, showRequired }: Props) {
+export function ChoiceInput({ field, choices, value, change }: Props) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -56,7 +55,7 @@ export function ChoiceInput({ field, choices, value, change, showRequired }: Pro
     <div className={'choice' + (field !== 'brand' ? ' span' : '')}>
       <label htmlFor={id}>
         {fields[field]}
-        {showRequired && ' *'}
+        {field === 'brand' && ' *'}
       </label>
       <div className="select-wrap">
         <input

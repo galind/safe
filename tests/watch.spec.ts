@@ -32,7 +32,7 @@ const sample = {
 
 async function newWatch(page: Page, url: string, model = 'Automatic') {
   await page.goto(url)
-  await page.getByRole('button', { name: 'open the full editor' }).click()
+  await page.getByRole('button', { name: 'Add watch' }).click()
   await page.getByLabel('Brand *').fill('Example')
   await page.getByLabel('Model *').fill(model)
 }
@@ -45,9 +45,9 @@ test('save photos, change the cover, edit, move through all sections and delete'
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
-  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
   await page.screenshot({ scale: 'css', path: info.outputPath('empty.png') })
-  await button('open the full editor').click()
+  await button('Add watch').click()
   await page.getByLabel('Brand *').fill('Élan')
   await page.getByLabel('Model *').fill('Série 1')
   await page.getByLabel('Reference').fill('ABC-123')
@@ -129,7 +129,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(button('Photo 2')).toHaveCount(0)
   page.once('dialog', (d) => d.accept())
   await button('Delete watch').click()
-  await expect(page.getByText('Add your first watch', { exact: true })).toBeVisible()
+  await expect(page.getByText('Start your collection', { exact: true })).toBeVisible()
   expect(await (await page.request.get(url + '/api/watches')).json()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -320,56 +320,75 @@ test('a lost create reply followed by a newer edit and retry leaves one updated 
   await expect(page.locator('.card')).toContainText('Updated')
 })
 
-test('first drawer saves inline, keeps drafts per section and opens the full editor with those values', async ({
+test('empty sections open the same editor and save into the selected section', async ({
+  page,
+  url,
+}, info) => {
+  await page.goto(url)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const editor = page.getByRole('dialog', { name: 'Add watch' })
+  for (const [section, title, action] of [
+    ['Collection', 'Start your collection', 'Add watch'],
+    ['Wishlist', 'Your wishlist is empty', 'Add to wishlist'],
+    ['Archive', 'Your archive is empty', 'Add to archive'],
+  ]) {
+    await button(section + ' 0').click()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await expect(page.locator('main button')).toHaveCount(1)
+    await expect(page.locator('main input, .plate')).toHaveCount(0)
+    await expect(button('Search watches')).toHaveCount(0)
+    await page.screenshot({
+      scale: 'css',
+      animations: 'disabled',
+      path: info.outputPath(section + '.png'),
+    })
+    await page.keyboard.press('/')
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await button(action).click()
+    await expect(editor.getByLabel('Brand *')).toBeFocused()
+    await editor.getByLabel('Brand *').fill('Example')
+    await editor.getByLabel('Model *').fill(section)
+    await button('Save watch').click()
+    await expect(page.getByRole('combobox', { name: 'Section' })).toHaveValue(section.toLowerCase())
+    await button('Back to ' + section).click()
+    await expect(page.locator('.card')).toHaveCount(1)
+    await expect(button('Add watch')).toBeVisible()
+  }
+  await page.reload()
+  for (const section of ['Collection', 'Wishlist', 'Archive']) {
+    await expect(button(section + ' 1')).toBeVisible()
+  }
+})
+
+test('cancelling the first watch confirms changes and leaves the section empty', async ({
   page,
   url,
 }) => {
-  await page.goto(url)
-  const entry = page.locator('.entry')
-  const brand = entry.getByLabel('Brand')
-  const model = entry.getByLabel('Model')
-  await brand.fill('Arden')
-  await model.fill('Classique')
-  await page.getByRole('button', { name: 'Wishlist 0' }).click()
-  await expect(brand).toHaveValue('')
-  await brand.fill('North')
-  await model.fill('Sector')
-  await entry.getByRole('button', { name: 'Add watch' }).click()
-  await expect(page.getByRole('heading', { name: 'Sector' })).toBeVisible()
-  await page.getByRole('button', { name: 'Collection 0' }).click()
-  await expect(brand).toHaveValue('Arden')
-  await expect(model).toHaveValue('Classique')
-  await model.clear()
-  await model.press('/')
-  await expect(model).toHaveValue('/')
-  await expect(model).toBeFocused()
-  await model.fill('Classique')
-  await entry.getByText('open the full editor').click()
+  await newWatch(page, url, 'Classique')
   const editor = page.getByRole('dialog', { name: 'Add watch' })
-  await expect(editor.getByLabel('Brand *')).toHaveValue('Arden')
-  await expect(editor.getByLabel('Model *')).toHaveValue('Classique')
-  await editor.getByLabel('Model *').fill('Changed')
+  const model = editor.getByLabel('Model *')
+  await model.press('/')
+  await expect(model).toHaveValue('Classique/')
   page.once('dialog', (d) => d.dismiss())
   await page.keyboard.press('Escape')
-  await expect(editor.getByLabel('Model *')).toHaveValue('Changed')
-  await editor.getByLabel('Model *').fill('Classique')
+  await expect(model).toHaveValue('Classique/')
   await editor.getByLabel('Select photos').setInputFiles(sample)
   await editor.getByRole('button', { name: 'Remove example.webp' }).click()
+  page.once('dialog', (d) => d.accept())
   await editor.getByRole('button', { name: 'Cancel' }).click()
   await expect(editor).toHaveCount(0)
-  await expect(brand).toHaveValue('Arden')
-  await model.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Classique' })).toBeVisible()
-  await page.reload()
-  await expect(page.locator('.card')).toContainText('Classique')
-  await expect(page.getByRole('button', { name: 'Wishlist 1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add watch' }).click()
+  await expect(editor.getByLabel('Brand *')).toHaveValue('')
+  await expect(model).toHaveValue('')
 })
 
-test('inline add safely retries a lost reply without creating a second watch', async ({ page, url }) => {
-  await page.goto(url)
-  const entry = page.locator('.entry')
-  await entry.getByLabel('Brand').fill('Meridian')
-  await entry.getByLabel('Model').fill('Field GMT')
+test('the first watch can safely retry a lost reply without creating a duplicate', async ({
+  page,
+  url,
+}) => {
+  await newWatch(page, url, 'Field GMT')
+  const editor = page.getByRole('dialog', { name: 'Add watch' })
   await page.route(
     '**/api/watches',
     async (route) => {
@@ -379,10 +398,10 @@ test('inline add safely retries a lost reply without creating a second watch', a
     },
     { times: 1 },
   )
-  const submit = entry.getByRole('button', { name: 'Add watch' })
+  const submit = editor.getByRole('button', { name: 'Save watch' })
   await submit.click()
-  await expect(entry.getByRole('alert')).toContainText('Could not reach')
-  await expect(entry.getByRole('alert')).toContainText('Retry in this form')
+  await expect(editor.getByRole('alert')).toContainText('Could not reach')
+  await expect(editor.getByRole('alert')).toContainText('Retry in this form')
   await submit.click()
   await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
   await page.reload()
@@ -449,10 +468,9 @@ test('the compact editor remembers custom choices across sections and stores exa
   await page.getByRole('textbox').fill('tantalum')
   await expect(page.locator('.card')).toHaveCount(1)
   await page.getByRole('button', { name: 'Wishlist 0' }).click()
-  const quickBrand = page.locator('.entry').getByLabel('Brand')
-  await quickBrand.click()
+  await page.getByRole('button', { name: 'Add to wishlist' }).click()
+  await brand.click()
   await option('Example').click()
-  await page.getByRole('button', { name: 'open the full editor' }).click()
   await expect(brand).toHaveValue('Example')
   await field('Model *').fill('Other')
   await specs.click()

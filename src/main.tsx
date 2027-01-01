@@ -1,26 +1,48 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Plus, Search, X, ChevronLeft } from 'lucide-react'
-import {
-  sectionKeys,
-  sections,
-  blankWatch,
-  type Watch,
-  type Section,
-  type WatchInput,
-} from '../shared/model.ts'
+import { Archive, Bookmark, ChevronLeft, Plus, Search, WatchIcon, X } from 'lucide-react'
+import { sectionKeys, sections, type Watch, type Section, type WatchInput } from '../shared/model.ts'
 import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
-import { Details, DrawerNumber, Editor, FirstWatch } from './Record.tsx'
+import { Details, DrawerNumber, Editor } from './Record.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
 import './style.css'
 
-// The inline form and full editor share a save key, including after a lost reply.
-function newDraft(section: Section) {
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
-  return { input: blankWatch(section), token }
+const emptySections = {
+  collection: {
+    Icon: WatchIcon,
+    title: 'Start your collection',
+    description: 'You only need a brand and model.',
+    action: 'Add watch',
+  },
+  wishlist: {
+    Icon: Bookmark,
+    title: 'Your wishlist is empty',
+    description: 'Save the watches you’d like to own.',
+    action: 'Add to wishlist',
+  },
+  archive: {
+    Icon: Archive,
+    title: 'Your archive is empty',
+    description: 'Move a watch here from its details, or add one you used to own.',
+    action: 'Add to archive',
+  },
+}
+
+function EmptySection({ section, add }: { section: Section; add: () => void }) {
+  const { Icon, title, description, action } = emptySections[section]
+  return (
+    <section className="empty-section" aria-labelledby="empty-title">
+      <span className="dial" aria-hidden="true">
+        <Icon />
+      </span>
+      <h1 id="empty-title">{title}</h1>
+      <p>{description}</p>
+      <button className="primary" onClick={add}>
+        <Plus /> {action}
+      </button>
+    </section>
+  )
 }
 
 function fold(s: string) {
@@ -39,7 +61,7 @@ function matches(w: Watch, q: string | null) {
     .every((t) => text.includes(fold(t)))
 }
 
-type Panel = { mode: 'view' | 'edit'; id: string } | { mode: 'add' }
+type Panel = { mode: 'view' | 'edit'; id: string } | { mode: 'add'; token: string }
 
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
@@ -54,31 +76,21 @@ function App() {
   const viewing = panel?.mode === 'view'
   const editing = panel?.mode === 'add' || panel?.mode === 'edit'
   const searching = query !== null && !viewing
-  const [drafts, setDrafts] = useState(() => ({
-    collection: newDraft('collection'),
-    wishlist: newDraft('wishlist'),
-    archive: newDraft('archive'),
-  }))
-  const draft = drafts[section]
   const lastDrawer = useRef('')
   const back = useRef<HTMLButtonElement>(null)
   const [busy, lock] = useState(false)
   const [problem, setProblem] = useState<{ text: string; conflict?: boolean }>()
   const conflict = !!problem?.conflict
   const watch = panel && panel.mode !== 'add' ? watches.find((w) => w.id === panel.id) : undefined
-  let error = problem?.text ?? ''
-  if (conflict && watch) error = 'This watch changed elsewhere. Return to the list to reload it.'
-  if (conflict && !panel)
-    error = 'This watch was already saved. Reload the collection to see the latest version.'
+  const error =
+    conflict && watch
+      ? 'This watch changed elsewhere. Return to the list to reload it.'
+      : (problem?.text ?? '')
   const [notice, announce] = useState('')
   const inSection = watches.filter((w) => w.status === section)
   const results = inSection
     .map((watch, index) => ({ watch, position: index + 1 }))
     .filter(({ watch }) => matches(watch, query))
-
-  function clearDraft() {
-    setDrafts({ ...drafts, [section]: newDraft(section) })
-  }
 
   async function refresh() {
     setLoading(true)
@@ -137,16 +149,21 @@ function App() {
     setProblem(undefined)
     setPanel(next)
   }
+  function addWatch() {
+    // Keep one save key for the lifetime of the editor, including any retries.
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('')
+    open({ mode: 'add', token })
+  }
   function cancel() {
     if (busy) return
     if (conflict) {
-      if (!watch) clearDraft()
       setQuery(null)
       open(null)
       void refresh()
       return
     }
-    if (panel?.mode === 'add' && inSection.length) clearDraft()
     if (panel?.mode === 'edit') open({ mode: 'view', id: panel.id })
     else open(null)
   }
@@ -196,8 +213,10 @@ function App() {
   }
   function save(input: WatchInput, files: File[]) {
     void write(async () => {
-      const updated = watch ? await api.update(watch, input) : await api.create(input, draft.token)
-      if (!watch) clearDraft()
+      let updated: Watch
+      if (panel?.mode === 'add') updated = await api.create(input, panel.token)
+      else if (watch) updated = await api.update(watch, input)
+      else return
       remember(updated)
       open({ mode: 'view', id: updated.id })
       await upload(updated, files)
@@ -265,7 +284,7 @@ function App() {
               </button>
               <button
                 className="primary"
-                onClick={() => open({ mode: 'add' })}
+                onClick={addWatch}
                 disabled={busy || conflict || loading || !!loadError}
               >
                 <Plus />
@@ -348,17 +367,7 @@ function App() {
             </div>
           </section>
         ) : !inSection.length ? (
-          <FirstWatch
-            brands={choices.brand}
-            values={draft.input}
-            change={(input) => setDrafts({ ...drafts, [section]: { ...draft, input } })}
-            busy={busy}
-            error={editing ? '' : error}
-            conflict={conflict}
-            save={save}
-            expand={() => open({ mode: 'add' })}
-            reload={cancel}
-          />
+          <EmptySection section={section} add={addWatch} />
         ) : !results.length ? (
           <div className="center">
             <h1>No matches</h1>
@@ -404,7 +413,7 @@ function App() {
         <Editor
           suggestions={choices}
           original={watch}
-          draft={draft.input}
+          section={section}
           busy={busy}
           error={error}
           conflict={conflict}
