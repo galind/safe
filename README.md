@@ -66,15 +66,16 @@ Use `npm run package` on a Docker builder that supports both Linux AMD64 and ARM
 
 [Check Safe](.github/workflows/check.yml) runs the full suite and two native Docker smoke tests on pull requests and pushes to `main`. You can also run it manually from Actions. Merging a PR does not publish an image or change a running installation.
 
-To publish a stable release, merge the version change in `package.json` and `package-lock.json` first. Use a higher version for each new release. From a clean checkout of the reviewed `main` commit, run
+The Git tag is the only release version. Choose a new version higher than the previous stable tags. From a clean checkout of the reviewed `main` branch, replace `v1.2.3` below with your tag and run
 
 ```sh
 git pull --ff-only origin main
-version=$(node -p "require('./package.json').version")
-git tag -a "v$version" -m "Safe $version"
-git push origin "refs/tags/v$version"
+git tag v1.2.3
+git push origin refs/tags/v1.2.3
 ```
 
-[Publish Safe](.github/workflows/publish.yml) reruns the checks for a new `vX.Y.Z` tag. The tag must still point to the tip of `main` when the publisher starts. Only the publisher can write packages. It combines the two tested images by digest, verifies the version, then updates `latest`. The run summary records the digest for pinning an installation.
+[Publish Safe](.github/workflows/publish.yml) validates new tags before building. Use a lowercase `v` and exactly three dot-separated decimal numbers. Zero is allowed, but leading zeros, prerelease suffixes and build metadata are rejected. Both lightweight and annotated tags work. A failed check stops publication and leaves the Git tag in place.
+
+The tag must point to the tip of `main` and remain the highest stable tag on that history through the publishing check. For example, `v1.2.3` supplies the version label for both native builds and produces `ghcr.io/galind/safe:1.2.3`. Only the publisher can write packages. It combines the two tested images by digest, verifies the version, then updates `latest`. The run summary records the digest for pinning an installation. Non-release checks label their local images `dev`.
 
 On the first release, check the [GHCR package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) and make the package public before testing a signed-out pull. GitHub release notes and deployment are separate manual steps. If publication is interrupted, rerun the failed job while its artifacts are available for one day. If the version conflicts or `main` has advanced, cut a new version instead of moving a tag.

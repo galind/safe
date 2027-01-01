@@ -6,6 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -50,6 +54,7 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       SAFE_IMAGE: safe-watch:${{ matrix.arch }}
+      VERSION: ${{ inputs.version || 'dev' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,7 +68,7 @@ jobs:
           docker build --load --provenance=false -t "$SAFE_IMAGE" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$(jq -er .version package.json)" .
+            --label "org.opencontainers.image.version=$VERSION" .
           test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$SAFE_IMAGE")" = "linux/$ARCH"
           SKIP_BUILD=1 npm run test:container
       - name: Save the tested image for the publisher
