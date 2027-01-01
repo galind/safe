@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
+  fixedChoices,
   fieldKeys,
   fields,
   limits,
@@ -10,18 +11,21 @@ import {
   type WatchInput,
   type Section,
 } from '../shared/model.ts'
+import type { Suggestions } from '../shared/choices.ts'
+import { euroAmount, euroCents } from '../shared/price.ts'
+import { ChoiceInput } from './ChoiceInput.tsx'
 import { PhotoPicker, Preview } from './Photos.tsx'
 
 const groups: [string, Field[]][] = [
-  ['Case', ['material', 'diameter', 'thickness', 'lugToLug', 'lugWidth', 'waterResistance']],
-  ['Movement', ['movement', 'calibre', 'frequency', 'powerReserve']],
-  ['Dial and strap', ['dial', 'hands', 'crystal', 'strap']],
-  ['Ownership', ['acquired', 'price', 'seller', 'condition', 'box', 'papers', 'serial', 'provenance']],
+  ['Specifications', ['material', 'diameter', 'lugWidth']],
+  ['Ownership', ['acquired', 'priceCents', 'seller', 'serial', 'condition', 'box', 'papers']],
   ['Notes', ['notes']],
 ]
-const options: Partial<Record<Field, string[]>> = {
-  box: ['Original', 'Replacement', 'No'],
-  papers: ['Original', 'Replacement', 'No'],
+
+function display(watch: Watch, field: Field) {
+  if (field === 'priceCents' && watch.priceCents !== null) return euroAmount(watch.priceCents) + ' €'
+  if (field === 'diameter' || field === 'lugWidth') return watch[field] + ' mm'
+  return watch[field]
 }
 
 function SectionPicker({
@@ -82,29 +86,20 @@ export function Details({
         </button>
       </div>
       {groups.map(([group, keys]) => {
-        const present = keys.filter((k) => watch[k])
+        const present = keys.filter((k) => watch[k] !== null && watch[k] !== '')
         if (!present.length) return null
         return (
           <section className="facts" key={group}>
             <h2>{group}</h2>
             <dl>
-              {present.map((k) => {
-                const mm = fields[k].endsWith(' (mm)')
-                return k === 'notes' || k === 'provenance' ? (
-                  <div className="long" key={k}>
-                    <dt className={k === 'notes' ? 'sr-only' : ''}>{fields[k]}</dt>
-                    <dd>{watch[k]}</dd>
-                  </div>
-                ) : (
-                  <div key={k}>
-                    <dt>{fields[k].replace(' (mm)', '')}</dt>
-                    <dd>
-                      {watch[k]}
-                      {mm && /^[0-9.,]+$/.test(watch[k]) ? ' mm' : ''}
-                    </dd>
-                  </div>
-                )
-              })}
+              {present.map((k) => (
+                <div key={k} className={k === 'notes' ? 'long' : undefined}>
+                  <dt className={k === 'notes' ? 'sr-only' : undefined}>
+                    {fields[k].replace(' (mm)', '')}
+                  </dt>
+                  <dd>{display(watch, k)}</dd>
+                </div>
+              ))}
             </dl>
           </section>
         )
@@ -127,28 +122,39 @@ export function DrawerNumber({ position }: { position: number }) {
 
 function IdentityFields({
   values,
+  brands,
   change,
   showRequired = false,
 }: {
-  values: WatchInput
-  change: (input: WatchInput) => void
+  values: Pick<WatchInput, 'brand' | 'model'>
+  brands: Suggestions['brand']
+  change: (key: 'brand' | 'model', value: string) => void
   showRequired?: boolean
 }) {
-  return (['brand', 'model'] as const).map((field) => (
-    <label key={field}>
-      {fields[field]}
-      {showRequired && ' *'}
-      <input
-        name={field}
-        value={values[field]}
-        required
-        maxLength={limits.shortText}
-        pattern=".*\S.*"
-        title="Enter at least one non-space character"
-        onChange={(e) => change({ ...values, [field]: e.target.value })}
+  return (
+    <>
+      <ChoiceInput
+        field="brand"
+        choices={brands}
+        value={values.brand}
+        change={(value) => change('brand', value)}
+        showRequired={showRequired}
       />
-    </label>
-  ))
+      <label>
+        {fields.model}
+        {showRequired && ' *'}
+        <input
+          name="model"
+          value={values.model}
+          required
+          maxLength={limits.shortText}
+          pattern=".*\S.*"
+          title="Enter at least one non-space character"
+          onChange={(e) => change('model', e.target.value)}
+        />
+      </label>
+    </>
+  )
 }
 
 const firstTitles = {
@@ -158,6 +164,7 @@ const firstTitles = {
 }
 
 export function FirstWatch({
+  brands,
   values,
   change,
   busy,
@@ -167,6 +174,7 @@ export function FirstWatch({
   expand,
   reload,
 }: {
+  brands: Suggestions['brand']
   values: WatchInput
   change: (input: WatchInput) => void
   busy: boolean
@@ -195,7 +203,11 @@ export function FirstWatch({
         }}
       >
         <fieldset disabled={busy || conflict}>
-          <IdentityFields values={values} change={change} />
+          <IdentityFields
+            values={values}
+            brands={brands}
+            change={(key, value) => change({ ...values, [key]: value })}
+          />
           <button type="submit" className="primary">
             <Plus />
             {busy ? 'Saving…' : 'Add watch'}
@@ -212,7 +224,17 @@ export function FirstWatch({
   )
 }
 
+function formValues(input: WatchInput) {
+  return {
+    ...input,
+    priceCents: input.priceCents === null ? '' : euroAmount(input.priceCents),
+    diameter: input.diameter?.toString() ?? '',
+    lugWidth: input.lugWidth?.toString() ?? '',
+  }
+}
+
 type EditorProps = {
+  suggestions: Suggestions
   original?: Watch
   draft: WatchInput
   busy: boolean
@@ -222,9 +244,18 @@ type EditorProps = {
   cancel: () => void
 }
 
-export function Editor({ original, draft, busy, error, conflict, save, cancel }: EditorProps) {
-  const initial = original ?? draft
-  const [values, set] = useState<WatchInput>(initial)
+export function Editor({
+  original,
+  draft,
+  suggestions,
+  busy,
+  error,
+  conflict,
+  save,
+  cancel,
+}: EditorProps) {
+  const initial = formValues(original ?? draft)
+  const [values, set] = useState(initial)
   const [files, queue] = useState<File[]>([])
   const [warning, warn] = useState('')
   const count = (original?.photos.length || 0) + files.length
@@ -237,64 +268,129 @@ export function Editor({ original, draft, busy, error, conflict, save, cancel }:
   }, [])
   function close() {
     if (busy) return
-    const changed =
-      files.length > 0 ||
-      values.status !== initial.status ||
-      fieldKeys.some((key) => values[key] !== initial[key])
+    const changed = files.length > 0 || fieldKeys.some((key) => values[key] !== initial[key])
     if (!changed || window.confirm('Discard your changes?')) cancel()
   }
 
-  function input(k: Field) {
-    const choices = options[k]
-    const long = k === 'provenance' || k === 'notes'
+  function change(key: Field, value: string) {
+    set((current) => ({ ...current, [key]: value }))
+  }
+  function control(k: Field) {
     const props = {
       name: k,
       value: values[k],
-      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-        set({ ...values, [k]: e.target.value })
-      },
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+        change(k, e.target.value),
+    }
+    if (k === 'box' || k === 'papers' || k === 'condition') {
+      const choices = fixedChoices[k]
+      const saved = initial[k]
+      return (
+        <div className="select-wrap">
+          <select {...props}>
+            <option value="">Unknown</option>
+            {choices.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+            {saved && !choices.includes(saved) && <option>{saved}</option>}
+          </select>
+          <ChevronDown />
+        </div>
+      )
+    }
+    if (k === 'notes') return <textarea {...props} rows={4} maxLength={limits.longText} />
+    if (k === 'priceCents') {
+      return (
+        <span className="price-input">
+          <input
+            {...props}
+            inputMode="decimal"
+            aria-description="Amount in euros"
+            placeholder="0,00"
+            onChange={(e) => {
+              const amount = e.target.value
+              e.target.setCustomValidity(
+                amount && euroCents(amount) === null
+                  ? 'Enter a euro amount with up to two decimal places, e.g. 9.500,00.'
+                  : '',
+              )
+              change(k, amount)
+            }}
+            onBlur={() => {
+              const cents = euroCents(values[k])
+              if (cents !== null) change(k, euroAmount(cents))
+            }}
+          />
+          <span aria-hidden="true">€</span>
+        </span>
+      )
+    }
+    if (k === 'diameter' || k === 'lugWidth') {
+      return (
+        <input
+          {...props}
+          type="number"
+          step="any"
+          min="0"
+          inputMode="decimal"
+          onChange={(e) => {
+            e.target.setCustomValidity(
+              e.target.valueAsNumber === 0 ? 'Enter a positive measurement.' : '',
+            )
+            change(k, e.target.value)
+          }}
+        />
+      )
+    }
+    return <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={limits.shortText} />
+  }
+
+  function input(k: Field) {
+    if (k === 'material' || k === 'seller') {
+      return (
+        <ChoiceInput
+          key={k}
+          field={k}
+          choices={suggestions[k]}
+          value={values[k]}
+          change={(value) => change(k, value)}
+        />
+      )
     }
     return (
-      <label key={k} className={long ? 'span' : ''}>
+      <label key={k} className={k === 'notes' ? 'span' : ''}>
         {fields[k]}
-        {choices ? (
-          <div className="select-wrap">
-            <select {...props}>
-              <option value="">Unknown</option>
-              {choices.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-              {values[k] && !choices.includes(values[k]) && <option>{values[k]}</option>}
-            </select>
-            <ChevronDown />
-          </div>
-        ) : long ? (
-          <textarea {...props} rows={4} maxLength={limits.longText} />
-        ) : (
-          <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={limits.shortText} />
-        )}
+        {control(k)}
       </label>
     )
   }
   const form = (
     <form
       className="editor"
+      onInvalid={(e) => {
+        if (e.target instanceof HTMLElement) e.target.closest('details')?.setAttribute('open', '')
+      }}
       autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!conflict) save(values, files)
+        if (conflict || busy) return
+        save(
+          {
+            ...values,
+            priceCents: euroCents(values.priceCents),
+            diameter: values.diameter ? Number(values.diameter) : null,
+            lugWidth: values.lugWidth ? Number(values.lugWidth) : null,
+          },
+          files,
+        )
       }}
     >
-      <h1 id="record-title">{original ? 'Edit watch' : 'Add watch'}</h1>
+      <h1 id="editor-title">{original ? 'Edit watch' : 'Add watch'}</h1>
       <fieldset disabled={busy}>
         <div className="inputs">
-          <IdentityFields values={values} change={set} showRequired />
+          <IdentityFields values={values} brands={suggestions.brand} change={change} showRequired />
           {input('reference')}
           {input('year')}
-          <label className="span">
-            Section
-            <SectionPicker value={values.status} choose={(status) => set({ ...values, status })} />
-          </label>
         </div>
         <div className="choose-photos">
           <PhotoPicker count={count} warn={warn} choose={(added) => queue([...files, ...added])} />
@@ -343,7 +439,7 @@ export function Editor({ original, draft, busy, error, conflict, save, cancel }:
   return (
     <dialog
       ref={dialog}
-      aria-labelledby="record-title"
+      aria-labelledby="editor-title"
       className="panel"
       onCancel={(e) => {
         e.preventDefault()

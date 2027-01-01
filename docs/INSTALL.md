@@ -56,3 +56,9 @@ docker compose -p "$restore_project" run --rm --no-deps -T safe tar -C /data -xf
 Check watch details and photos at [the restored copy](http://127.0.0.1:3081) before changing any existing installation. Run `docker compose -p "$restore_project" down` when done. The restored volume remains available under that project name.
 
 To upgrade, load the replacement image and run `docker compose up -d --force-recreate --wait` from the same directory with the same project name. Preserve your `.env` and your previous backup.
+
+### Upgrading from the free-text price field
+
+On first start, Safe converts recognizable prices marked `EUR` or `€` to integer cents. For example, `9.500 EUR` becomes `9.500,00 €`. If the currency is missing, the price is in another currency or the amount is unclear, Safe leaves the euro price blank and keeps the original text in **Notes** under “Original purchase price”.
+
+Safe also moves provenance, retired specifications and unrecognized measurements into **Notes**. Existing condition, box and papers values remain selectable on their original watch. To return to the older version, restore the backup taken before the upgrade.

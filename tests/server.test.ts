@@ -8,7 +8,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import sharp from 'sharp'
 import { createApp } from '../server/app.ts'
-import { blankWatch, type Watch } from '../shared/model.ts'
+import { blankWatch, limits, type Watch } from '../shared/model.ts'
+import { euroAmount, euroCents } from '../shared/price.ts'
 
 const sample = { brand: 'Demo', model: 'Example' }
 const watches = '/watches'
@@ -119,12 +120,15 @@ test('creates complete records, edits sections, lists newest first and deletes',
   const values = {
     ...blankWatch('archive'),
     ...sample,
-    box: 'Aftermarket',
-    papers: 'Receipt',
+    box: 'Replacement',
+    papers: 'Original',
+    condition: 'Excellent',
+    diameter: 30.5,
+    lugWidth: 16,
+    priceCents: 0,
     notes: "Strap 1'); DROP TABLE watches; --\nDial ☽",
     acquired: '2024-02-29',
     reference: 'R'.repeat(200),
-    provenance: 'P'.repeat(10_000),
   }
   const path = watches + '/' + first.id
   const edited = await success(request(path, json('PUT', { ...values, revision: first.revision })))
@@ -146,11 +150,20 @@ test('rejects invalid watch data, malformed bodies, identifiers and revisions wi
     { model: '' },
     { model: 'X'.repeat(201) },
     { price: 42 },
+    { price: '9.500 EUR' },
+    { priceCents: -1 },
+    { priceCents: 123.45 },
+    { priceCents: '1200' },
+    { priceCents: Number.MAX_SAFE_INTEGER + 1 },
+    { diameter: -7 },
+    { lugWidth: 0 },
+    { diameter: '30 mm' },
+    { condition: 'Custom' },
+    { papers: 'Receipt' },
     { box: true },
     { status: 'invalid' },
     { seller: 's'.repeat(201) },
-    { provenance: 'p'.repeat(10_001) },
-    { notes: 'n'.repeat(10_001) },
+    { notes: 'n'.repeat(limits.longText + 1) },
     { acquired: '2023-02-29' },
     { acquired: '2024-04-31' },
     { acquired: '2025-1-01' },
@@ -415,4 +428,128 @@ test('retries are scoped to one new-watch form, including across restart or remo
   assert.equal((await request(watches + '/' + w.id, match('DELETE', w))).status, 204)
   await failure(submit(), 409)
   assert.deepEqual(await list(), [])
+})
+
+test('euro prices round-trip exactly and reject invalid or unsafe amounts', () => {
+  assert.equal(euroCents('9.500'), 950000)
+  assert.equal(euroCents('9500,5'), 950050)
+  assert.equal(euroCents('0.29'), 29)
+  assert.equal(euroAmount(950001), '9.500,01')
+  for (const cents of [0, 1, 29, 100000, 1999999, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(euroCents(euroAmount(cents)), cents)
+  }
+  for (const value of ['', 'EUR 10', '1,234', '0.123', '1e3', '2..000', '-1', '90071992547409,92']) {
+    assert.equal(euroCents(value), null)
+  }
+})
+
+test('custom names are reused across sections and normalized for direct saves and edits', async (t) => {
+  const { create, request, reopen } = await fixture(t)
+  const watch = await create({ brand: '  Demo   Co ', material: 'Tantalum', seller: 'House   One' })
+  assert.equal(watch.brand, 'Demo Co')
+  assert.equal(watch.seller, 'House One')
+  await reopen()
+  const second = await create({
+    status: 'wishlist',
+    brand: 'DEMO CO',
+    material: 'TANTALUM',
+    seller: ' house one ',
+  })
+  assert.equal(second.brand, watch.brand)
+  assert.equal(second.material, watch.material)
+  assert.equal(second.seller, watch.seller)
+  const edited = await success(
+    request(watches + '/' + second.id, json('PUT', { ...second, material: 'rose   GOLD' })),
+  )
+  assert.equal(edited.material, 'Rose gold')
+})
+
+test('upgrading a saved watch preserves its photos and old fields through edits and restarts', async (t) => {
+  const { create, request, dir, reopen, list } = await fixture(t)
+  const original = await create({ status: 'archive' })
+  const path = watches + '/' + original.id
+  const saved = await success(
+    request(path + '/photos', upload(original, await picture().png().toBuffer())),
+  )
+  const old = {
+    ...sample,
+    status: 'archive',
+    material: 'Rose Gold',
+    diameter: '30.5',
+    lugWidth: '16',
+    price: '9.500 EUR',
+    condition: 'Almost new',
+    box: 'Aftermarket',
+    papers: 'Receipt',
+    notes: 'N'.repeat(10_000),
+    provenance: 'P'.repeat(10_000),
+    calibre: 'C1',
+    dial: 'Blue',
+  }
+  const db = new DatabaseSync(join(dir, 'safe.sqlite'))
+  try {
+    db.prepare('UPDATE watches SET details = ? WHERE id = ?').run(JSON.stringify(old), saved.id)
+  } finally {
+    db.close()
+  }
+  await reopen()
+  const [converted] = await list()
+  assert.deepEqual(converted, {
+    ...saved,
+    priceCents: 950000,
+    diameter: 30.5,
+    lugWidth: 16,
+    material: 'Rose Gold',
+    condition: 'Almost new',
+    box: 'Aftermarket',
+    papers: 'Receipt',
+    notes: old.notes + '\n\nProvenance: ' + old.provenance + '\n\nCalibre: C1\n\nDial: Blue',
+  })
+  const updated = await success(request(path, json('PUT', { ...converted, status: 'collection' })))
+  await reopen()
+  assert.deepEqual(await list(), [updated])
+  assert.equal(updated.notes, converted.notes)
+  assert.equal(updated.condition, 'Almost new')
+  assert.equal(updated.priceCents, 950000)
+  assert.equal((await request('/photos/' + updated.photos[0])).status, 200)
+})
+
+test('legacy prices need explicit EUR and unclear amounts remain readable in notes', async (t) => {
+  const { create, dir, reopen, list } = await fixture(t)
+  const cases: [string, number | null][] = [
+    ['', null],
+    ['€ 0', 0],
+    ['EUR 1,234.50', 123450],
+    ['1.234,56 €', 123456],
+    ['123.45 EUR', 12345],
+    ['1,500 USD', null],
+    ['900', null],
+    ['about 2k EUR', null],
+  ]
+  const rows: Watch[] = []
+  for (const _ of cases) rows.push(await create())
+  const db = new DatabaseSync(join(dir, 'safe.sqlite'))
+  try {
+    for (const [index, [price]] of cases.entries()) {
+      const row = rows[index]
+      const old = { ...sample, price, diameter: '30,5 mm', lugWidth: 'unknown', status: 'collection' }
+      db.prepare('UPDATE watches SET details = ? WHERE id = ?').run(JSON.stringify(old), row.id)
+    }
+  } finally {
+    db.close()
+  }
+  await reopen()
+  const watches = (await list()).reverse()
+  for (const [index, [price, cents]] of cases.entries()) {
+    const watch = watches[index]
+    assert.equal(watch.priceCents, cents)
+    assert.equal(watch.diameter, 30.5)
+    assert.equal(watch.lugWidth, null)
+    assert.equal(
+      watch.notes,
+      'Lug width: unknown' + (price && cents === null ? '\n\nOriginal purchase price: ' + price : ''),
+    )
+  }
+  await reopen()
+  assert.deepEqual((await list()).reverse(), watches)
 })

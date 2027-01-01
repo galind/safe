@@ -27,12 +27,14 @@ docker compose up -d --no-build --wait
 
 ## Use the catalogue
 
-- Choose **Collection**, **Wishlist** or **Archive**. In an empty section, enter a brand and model or **open the full editor** to add more details. Use **Add watch** for later entries. Moving a watch between sections preserves its record, photos and notes.
+- Choose **Collection**, **Wishlist** or **Archive**. New watches go into the current section. Only brand and model are required. In an empty section, enter both directly or **open the full editor**. Use **Add watch** for later entries. To move a watch, open its details and change the section.
 - Each section numbers its drawers from newest to oldest. A number marks a position in the section and stays the same while you search.
-- Add a reference, production year, case measurements, movement details, dial and strap. The **Ownership** section includes the serial number, purchase, box, papers and provenance. Prices and serial numbers only appear in the detail view and editor.
+- Add a reference and production year if known. **Specifications** contains case material, diameter and lug width. **Ownership** contains purchase date, price, seller, serial number, condition at purchase, box and papers. Use **Notes** for provenance and other details.
+- Start typing a brand, case material or seller to search across all three sections. Choose a suggestion or type a new value and save the watch. Safe ignores differences in capitalization and spacing when matching options. Custom options stay available while a watch uses them.
+- Enter purchase prices in euros. For example, `9500,50` and `9.500,50` both display as `9.500,50 €`. Safe stores the amount in whole cents. Leave the price blank when unknown. Prices and serial numbers only appear in the detail view and editor.
 - Add up to 12 JPEG, PNG or WebP still photos per watch. Each upload can be up to 20 MiB and 64 megapixels. The first successful upload becomes the cover. Open any other photo and choose **Set as cover**. Click the large photo to see it full size. Use arrow keys to navigate and Escape to close.
-- Use the search button or press `/` to filter the current section by brand, model, reference, year, calibre, movement type, dial or case material. Search stays in the browser.
-- A watch without a photo shows a [decorative illustration](docs/artwork.md) until you add a photo. Safe starts with an empty database.
+- Use the search button or press `/` to filter the current section by brand, model, reference, year or case material. Search stays in the browser.
+- Safe starts with an empty database. A watch without a photo shows a watch icon in the list. Open the watch and select **Add photos** to add its first photo.
 - Watch details save before photo uploads. If one fails, the watch and earlier uploads are kept. Add the remaining photos from the watch. If an initial save loses its response, retry within the same form to avoid duplicates. Concurrent edits are checked against the saved revision.
 - Archive a watch to keep its history. Deleting a watch permanently removes its record and photos.
 
@@ -54,7 +56,7 @@ Open [the local app](http://127.0.0.1:3000). By default the server uses `HOST=12
 
 For UI changes, run `npm run build -- --watch` in a second terminal and refresh the browser after each build. Restart the server after server changes.
 
-Run `npm test` for the server tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs the server tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. All test databases use temporary directories.
+Run `npm test` for the server tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs the server tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. Tests use temporary databases and a [sample photo](docs/artwork.md).
 
 Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
 

@@ -311,9 +311,17 @@ main.wrap {
     0 1px 0 #ffffff0a;
 }
 .photo {
+  display: flex;
   margin: auto;
   width: 76%;
   height: 79%;
+}
+.photo .placeholder {
+  margin: auto;
+  width: clamp(32px, 4vw, 48px);
+  height: auto;
+  color: var(--edge);
+  stroke-width: 1.25;
 }
 .photo img,
 .thumbs img,
@@ -400,7 +408,6 @@ main.wrap {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.placeholder,
 .missing {
   display: flex;
   align-items: center;
@@ -408,14 +415,6 @@ main.wrap {
   width: 100%;
   height: 100%;
   background: var(--well);
-}
-.placeholder img {
-  object-fit: contain;
-  height: 115%;
-  width: 126%;
-  flex-shrink: 0;
-}
-.missing {
   color: var(--sub);
   gap: 8px;
   padding: 5px;
@@ -557,8 +556,19 @@ dialog::backdrop {
   width: 100%;
   max-height: 60dvh;
 }
-.stage .placeholder img {
-  height: 110%;
+.stage .outline {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--sub);
+  border-color: var(--line);
+  font-size: 14px;
+}
+.stage .outline svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.5;
 }
 .enlarge,
 .stage .enlarge img {
@@ -578,7 +588,7 @@ dialog::backdrop {
   color: white;
   border-radius: 2px;
 }
-.enlarge:focus-visible {
+.stage button:focus-visible {
   outline-offset: -3px;
 }
 .prev,
@@ -713,6 +723,9 @@ dd {
 .editor {
   padding: 36px 36px 0;
 }
+.panel {
+  scroll-padding-bottom: 90px;
+}
 .editor h1 {
   margin: 0 40px 30px 0;
 }
@@ -736,10 +749,13 @@ label {
 }
 label > input,
 label > textarea,
+label > .price-input,
+.choice .select-wrap,
 label > .select-wrap {
   margin-top: 7px;
 }
 label input,
+.choice input,
 textarea,
 select {
   width: 100%;
@@ -756,8 +772,53 @@ select {
 textarea {
   resize: vertical;
 }
-.select-wrap {
+.select-wrap,
+.price-input {
+  display: block;
   position: relative;
+}
+.price-input span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.price-input input,
+.choice input {
+  padding-right: 36px;
+}
+.choice {
+  position: relative;
+  min-width: 0;
+  color: var(--sub);
+}
+.choice [role='listbox'] {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  z-index: 3;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  box-shadow: 0 6px 20px #0005;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.choice .above {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.choice li {
+  padding: 11px 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.choice li[aria-selected='true'],
+.choice li:hover {
+  background: var(--surface);
+  color: var(--accent);
 }
 select {
   appearance: none;
@@ -919,10 +980,6 @@ footer [role='alert'] {
     width: 75%;
     height: 83%;
   }
-  .photo .placeholder img {
-    width: 99%;
-    height: 111%;
-  }
   .entry {
     padding: 30px 19px;
   }
@@ -934,7 +991,7 @@ footer [role='alert'] {
   .entry fieldset {
     grid-template-columns: minmax(0, 1fr);
   }
-  .entry label input {
+  .entry input {
     margin-top: 4px;
   }
   .entry h1,

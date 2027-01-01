@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Plus, Search, X, ChevronLeft } from 'lucide-react'
 import {
@@ -9,6 +9,7 @@ import {
   type Section,
   type WatchInput,
 } from '../shared/model.ts'
+import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
 import { Details, DrawerNumber, Editor, FirstWatch } from './Record.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
@@ -31,9 +32,7 @@ function fold(s: string) {
 }
 function matches(w: Watch, q: string | null) {
   if (!q) return true
-  const text = fold(
-    [w.brand, w.model, w.reference, w.year, w.calibre, w.movement, w.dial, w.material].join(' '),
-  )
+  const text = fold([w.brand, w.model, w.reference, w.year, w.material].join(' '))
   return q
     .trim()
     .split(/\s+/)
@@ -44,6 +43,7 @@ type Panel = { mode: 'view' | 'edit'; id: string } | { mode: 'add' }
 
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
+  const choices = useMemo(() => suggestions(watches), [watches])
   const [section, show] = useState<Section>('collection')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -349,6 +349,7 @@ function App() {
           </section>
         ) : !inSection.length ? (
           <FirstWatch
+            brands={choices.brand}
             values={draft.input}
             change={(input) => setDrafts({ ...drafts, [section]: { ...draft, input } })}
             busy={busy}
@@ -401,6 +402,7 @@ function App() {
       )}
       {editing && (
         <Editor
+          suggestions={choices}
           original={watch}
           draft={draft.input}
           busy={busy}
