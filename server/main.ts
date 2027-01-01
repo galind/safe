@@ -14,7 +14,12 @@ function start() {
       process.exitCode = 1
       return
     }
-    console.log('Safe is ready.')
+    const address = server.address()
+    if (port === 0 && address && typeof address !== 'string' && address.address === '127.0.0.1') {
+      console.log(`Safe is ready at http://127.0.0.1:${address.port}`)
+    } else {
+      console.log('Safe is ready.')
+    }
   })
 
   function stop() {
