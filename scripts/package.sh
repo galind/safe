@@ -6,8 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p packages
 docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --load -t safe-watch:local .
-sed '/^    build: /d' compose.yaml > "$tmp/compose.yaml"
-cp docs/INSTALL.md "$tmp/"
+cp compose.yaml docs/INSTALL.md "$tmp/"
 for arch in amd64 arm64; do
   docker image save --platform "linux/$arch" -o "$tmp/image.tar" safe-watch:local
   COPYFILE_DISABLE=1 tar -C "$tmp" -czf "$tmp/safe-linux-$arch.tar.gz" image.tar compose.yaml INSTALL.md

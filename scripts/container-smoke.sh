@@ -10,10 +10,14 @@ restored() { docker compose --env-file /dev/null -f compose.yaml -p "$project-co
 cleanup() {
   stack down -v
   restored down -v
+  if [ "${SKIP_BUILD:-0}" != 1 ]; then docker image rm "safe-watch:$project" >/dev/null || true; fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
-if [ "${SKIP_BUILD:-0}" != 1 ]; then stack build --quiet; fi
+if [ "${SKIP_BUILD:-0}" != 1 ]; then
+  export SAFE_IMAGE="safe-watch:$project"
+  docker build --quiet --tag "$SAFE_IMAGE" .
+fi
 stack up -d --no-build --wait --wait-timeout 70
 test "$(stack exec -T safe id -u)" != 0
 url=http://$(stack port safe 3000)

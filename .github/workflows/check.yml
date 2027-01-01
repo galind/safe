@@ -1,0 +1,80 @@
+name: Check Safe
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safe-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Validate source and prebuilt installs
+        run: |
+          docker compose config --format json | jq -e '.services.safe.build.context'
+          SAFE_IMAGE=safe-watch:test docker compose -f compose.yaml config --format json |
+            jq -e '.services.safe | .image == "safe-watch:test" and .build == null'
+          bash -n scripts/publish.sh
+      - run: ./node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: npm run check
+
+  container:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      ARCH: ${{ matrix.arch }}
+      SAFE_IMAGE: safe-watch:${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Build and test the native image
+        run: |
+          docker build --load --provenance=false -t "$SAFE_IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$(jq -er .version package.json)" .
+          test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$SAFE_IMAGE")" = "linux/$ARCH"
+          SKIP_BUILD=1 npm run test:container
+      - name: Save the tested image for the publisher
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: docker image save -o "$ARCH.tar" "$SAFE_IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+          compression-level: 1

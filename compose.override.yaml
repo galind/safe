@@ -1,0 +1,4 @@
+# Compose loads this automatically in a source checkout.
+services:
+  safe:
+    build: .

@@ -16,6 +16,13 @@ docker compose up -d --build --wait
 
 Open [Safe on this host](http://127.0.0.1:3080). To install from an offline package instead, follow [the package instructions](docs/INSTALL.md). No registry account is needed.
 
+To use a published image on Linux AMD64 or ARM64, copy only [compose.yaml](compose.yaml) into the installation directory. Set `SAFE_IMAGE` in the adjacent `.env` file to a [published version](https://github.com/galind/safe/pkgs/container/safe) such as `ghcr.io/galind/safe:0.1.0` once available. Pull the image explicitly before starting Safe.
+
+```sh
+docker compose pull --policy always safe
+docker compose up -d --no-build --wait
+```
+
 **Safe has no sign-in screen.** Anyone with access can read and modify the entire collection. The default binding is loopback. Keep the service private. The app does not encrypt the database or backups. Use a protected storage volume and keep separate copies of original photos.
 
 ## Use the catalogue
@@ -52,3 +59,20 @@ Run `npm test` for the server tests. For the full suite, install the browsers on
 Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
 
 Use `npm run package` on a Docker builder that supports both Linux AMD64 and ARM64, a multi-platform local image store and platform-specific image saves. This creates private offline archives in `packages/` without pushing anything. The app's npm private flag prevents accidental npm publication. It does not set Git repository visibility.
+
+## Checks and releases
+
+[Check Safe](.github/workflows/check.yml) runs the full suite and two native Docker smoke tests on pull requests and pushes to `main`. You can also run it manually from Actions. Merging a PR does not publish an image or change a running installation.
+
+To publish a stable release, merge the version change in `package.json` and `package-lock.json` first. Use a higher version for each new release. From a clean checkout of the reviewed `main` commit, run
+
+```sh
+git pull --ff-only origin main
+version=$(node -p "require('./package.json').version")
+git tag -a "v$version" -m "Safe $version"
+git push origin "refs/tags/v$version"
+```
+
+[Publish Safe](.github/workflows/publish.yml) reruns the checks for a new `vX.Y.Z` tag. The tag must still point to the tip of `main` when the publisher starts. Only the publisher can write packages. It combines the two tested images by digest, verifies the version, then updates `latest`. The run summary records the digest for pinning an installation.
+
+On the first release, check the [GHCR package visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) and make the package public before testing a signed-out pull. GitHub release notes and deployment are separate manual steps. If publication is interrupted, rerun the failed job while its artifacts are available for one day. If the version conflicts or `main` has advanced, cut a new version instead of moving a tag.

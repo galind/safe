@@ -1,8 +1,7 @@
 services:
   safe:
-    image: safe-watch:local
+    image: ${SAFE_IMAGE:-safe-watch:local}
     pull_policy: never
-    build: .
     ports:
       - '${SAFE_BIND:-127.0.0.1}:${SAFE_PORT:-3080}:3000'
     environment:
