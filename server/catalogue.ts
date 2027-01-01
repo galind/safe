@@ -2,10 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
-import type { Watch, WatchInput } from '../shared/model.ts'
+import { limits, type Watch, type WatchInput } from '../shared/model.ts'
 import { RequestError } from './errors.ts'
-
-const maxPhotos = 12
 
 // Never load image blobs when listing watches or checking a revision.
 const selectWatch = `
@@ -92,8 +90,8 @@ export function openCatalogue(dataDir: string) {
   }
 
   function checkCapacity(watch: Watch) {
-    if (watch.photos.length >= maxPhotos) {
-      throw new RequestError(400, `A watch can have up to ${maxPhotos} photos.`)
+    if (watch.photos.length >= limits.photos) {
+      throw new RequestError(400, `A watch can have up to ${limits.photos} photos.`)
     }
   }
 

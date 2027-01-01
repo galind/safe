@@ -1,7 +1,7 @@
-import { test as base, expect } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { test as base, expect, type Page } from '@playwright/test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { once } from 'node:events'
 import { createApp } from '../server/app.ts'
 import sharp from 'sharp'
@@ -24,7 +24,18 @@ const test = base.extend<{ url: string }>({
     }
   },
 })
-const sample = resolve('tests/fixtures/first-watch.webp')
+const sample = {
+  name: 'example.webp',
+  mimeType: 'image/webp',
+  buffer: readFileSync('tests/fixtures/first-watch.webp'),
+}
+
+async function newWatch(page: Page, url: string, model = 'Automatic') {
+  await page.goto(url)
+  await page.getByRole('button', { name: 'open the full editor' }).click()
+  await page.getByLabel('Brand *').fill('Example')
+  await page.getByLabel('Model *').fill(model)
+}
 
 test('save photos, change the cover, edit, move through all sections and delete', async ({
   page,
@@ -41,7 +52,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await page.getByLabel('Model *').fill('Série 1')
   await page.getByLabel('Reference').fill('ABC-123')
   await page.getByLabel('Select photos').setInputFiles([
-    { name: 'example.webp', mimeType: 'image/webp', buffer: await sharp(sample).webp().toBuffer() },
+    sample,
     {
       name: 'other.png',
       mimeType: 'image/png',
@@ -91,6 +102,13 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(card).toContainText('Série 2')
   await expect(page.locator('body')).not.toContainText('PRIVATE-42')
   const [stored] = await (await page.request.get(url + '/api/watches')).json()
+  expect(stored).toMatchObject({
+    diameter: '39.5',
+    serial: 'PRIVATE-42',
+    acquired: '2025-01-19',
+    box: 'Original',
+    notes: 'Family watch',
+  })
   await expect(card.locator('img')).toHaveAttribute(
     'src',
     '/api/photos/' + stored.photos[0] + '?size=thumb',
@@ -115,17 +133,18 @@ test('photo failure keeps the record and stale changes cannot overwrite newer ed
   page,
   url,
 }) => {
-  await page.goto(url)
-  await page.getByRole('button', { name: 'open the full editor' }).click()
-  await page.getByLabel('Brand *').fill('Example')
-  await page.getByLabel('Model *').fill('Automatic')
-  await page
-    .getByLabel('Select photos')
-    .setInputFiles({ name: 'invalid.jpeg', mimeType: 'image/jpeg', buffer: Buffer.from('bad') })
+  await newWatch(page, url)
+  const invalid = { name: 'invalid.jpeg', mimeType: 'image/jpeg', buffer: Buffer.from('bad') }
+  const picker = page.getByLabel('Select photos')
+  await picker.setInputFiles(invalid)
   await page.getByRole('button', { name: 'Save watch' }).click()
-  await expect(page.getByRole('alert')).toContainText('Watch saved')
-  await page.getByLabel('Select photos').setInputFiles(sample)
+  await expect(page.getByRole('alert')).toContainText('Watch saved. One photo')
+  await expect(page.getByText('No photo', { exact: true })).toBeVisible()
+  await picker.setInputFiles([sample, invalid, sample])
+  await expect(page.getByRole('alert')).toContainText('Watch saved. 2 photos')
   await expect(page.getByText('Cover', { exact: true })).toBeVisible()
+  await picker.setInputFiles(sample)
+  await expect(page.getByRole('button', { name: 'Photo 2' })).toBeVisible()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByLabel('Model *').fill('Stale value')
   const [watch] = await (await page.request.get(url + '/api/watches')).json()
@@ -138,6 +157,47 @@ test('photo failure keeps the record and stale changes cannot overwrite newer ed
   page.once('dialog', (d) => d.accept())
   await page.getByText('Cancel').click()
   await expect(page.locator('.card')).toContainText('Newer value')
+})
+
+test('a lost upload reply prompts a check before adding the same photo again', async ({ page, url }) => {
+  await newWatch(page, url)
+  await page.getByLabel('Select photos').setInputFiles(sample)
+  await page.route('**/api/watches/*/photos', async (route) => {
+    // WebKit doesn't expose a File request body to route.fetch().
+    const reply = await route.fetch({ postData: sample.buffer })
+    expect(reply.status()).toBe(200)
+    await route.abort()
+  })
+  await page.getByRole('button', { name: 'Save watch' }).click()
+  await expect(page.getByRole('alert')).toContainText('Refresh to check which photos were added')
+  await page.reload()
+  await page.locator('.card').click()
+  await expect(page.getByText('Cover', { exact: true })).toBeVisible()
+})
+
+test('a concurrent edit during the first upload offers recovery from the watch view', async ({
+  page,
+  url,
+}) => {
+  await newWatch(page, url)
+  await page.getByLabel('Select photos').setInputFiles(sample)
+  await page.route('**/api/watches/*/photos', async (route) => {
+    const watchUrl = route
+      .request()
+      .url()
+      .replace(/\/photos$/, '')
+    const updated = await page.request.put(watchUrl, {
+      data: { brand: 'Example', model: 'Updated', revision: 1 },
+    })
+    expect(updated.ok()).toBe(true)
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'Save watch' }).click()
+  await expect(page.getByRole('alert')).toContainText('Return to the list')
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Back to Collection' }).click()
+  await expect(page.locator('.card')).toContainText('Updated')
+  await expect(page.locator('.placeholder')).toHaveCount(1)
 })
 
 test('photographs and placeholder dials, long names and narrow screens', async ({ page, url }, info) => {
@@ -155,7 +215,7 @@ test('photographs and placeholder dials, long names and narrow screens', async (
     if (brand === 'Arden') {
       const photo = await page.request.post(url + '/api/watches/' + w.id + '/photos', {
         headers: { 'Content-Type': 'image/webp', 'If-Match': String(w.revision) },
-        data: await sharp(sample).webp().toBuffer(),
+        data: sample.buffer,
       })
       expect(photo.ok()).toBeTruthy()
     }
@@ -207,10 +267,7 @@ test('a lost create reply followed by a newer edit and retry leaves one updated 
   page,
   url,
 }) => {
-  await page.goto(url)
-  await page.getByRole('button', { name: 'open the full editor' }).click()
-  await page.getByLabel('Brand *').fill('Example')
-  await page.getByLabel('Model *').fill('First')
+  await newWatch(page, url, 'First')
   await page.route(
     '**/api/watches',
     async (route) => {
@@ -263,7 +320,15 @@ test('first drawer saves inline, keeps drafts per section and opens the full edi
   const editor = page.getByRole('dialog', { name: 'Add watch' })
   await expect(editor.getByLabel('Brand *')).toHaveValue('Arden')
   await expect(editor.getByLabel('Model *')).toHaveValue('Classique')
+  await editor.getByLabel('Model *').fill('Changed')
+  page.once('dialog', (d) => d.dismiss())
+  await page.keyboard.press('Escape')
+  await expect(editor.getByLabel('Model *')).toHaveValue('Changed')
+  await editor.getByLabel('Model *').fill('Classique')
+  await editor.getByLabel('Select photos').setInputFiles(sample)
+  await editor.getByRole('button', { name: 'Remove example.webp' }).click()
   await editor.getByRole('button', { name: 'Cancel' }).click()
+  await expect(editor).toHaveCount(0)
   await expect(brand).toHaveValue('Arden')
   await model.press('Enter')
   await expect(page.getByRole('heading', { name: 'Classique' })).toBeVisible()
@@ -289,6 +354,7 @@ test('inline add safely retries a lost reply without creating a second watch', a
   const submit = entry.getByRole('button', { name: 'Add watch' })
   await submit.click()
   await expect(entry.getByRole('alert')).toContainText('Could not reach')
+  await expect(entry.getByRole('alert')).toContainText('Retry in this form')
   await submit.click()
   await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
   await page.reload()

@@ -39,13 +39,16 @@ Use Node 24 with its bundled npm. For a first run, start with an empty data dire
 
 ```sh
 npm ci
-npm run browsers
-npm run check
+npm run build
 npm start
 ```
 
-Open [the local app](http://127.0.0.1:3000). By default the server uses `HOST=127.0.0.1`, `PORT=3000` and `DATA_DIR=./data`. Rebuild after UI changes with `npm run build`. Set `APP_ORIGIN` for a reverse proxy as described in the installation guide.
+Open [the local app](http://127.0.0.1:3000). By default the server uses `HOST=127.0.0.1`, `PORT=3000` and `DATA_DIR=./data`. Set `APP_ORIGIN` for a reverse proxy as described in the installation guide.
 
-The checks run formatting, type checks, server tests, a production build and Playwright on desktop Chromium and phone WebKit. All test databases use temporary directories. Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
+For UI changes, run `npm run build -- --watch` in a second terminal and refresh the browser after each build. Restart the server after server changes.
+
+Run `npm test` for the server tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs the server tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. All test databases use temporary directories.
+
+Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
 
 Use `npm run package` on a Docker builder that supports both Linux AMD64 and ARM64, a multi-platform local image store and platform-specific image saves. This creates private offline archives in `packages/` without pushing anything. The app's npm private flag prevents accidental npm publication. It does not set Git repository visibility.

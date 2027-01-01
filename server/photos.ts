@@ -1,8 +1,6 @@
 import sharp from 'sharp'
 import { RequestError } from './errors.ts'
 
-export const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream']
-
 // Check the signature before handing any input to a decoder. In particular,
 // never pass through an SVG just because its file name or MIME type says JPEG.
 function imageType(data: Buffer) {
@@ -11,6 +9,17 @@ function imageType(data: Buffer) {
   if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') {
     return 'image/webp'
   }
+}
+
+// Sharp reports pages for animated WebP but decodes only the default PNG frame.
+// The animation control chunk must precede the first image data chunk.
+function animatedPng(data: Buffer) {
+  for (let offset = 8; offset + 12 <= data.length; offset += 12 + data.readUInt32BE(offset)) {
+    const chunk = data.toString('latin1', offset + 4, offset + 8)
+    if (chunk === 'acTL') return true
+    if (chunk === 'IDAT') return false
+  }
+  return false
 }
 
 function fit(size: number) {
@@ -26,7 +35,11 @@ export async function normalizePhoto(data: Buffer, contentType: string) {
   try {
     const source = sharp(data, { limitInputPixels: 64_000_000, failOn: 'warning' })
     const info = await source.metadata()
-    if ('image/' + info.format !== type || (info.pages ?? 1) > 1) {
+    if (
+      'image/' + info.format !== type ||
+      (info.pages ?? 1) > 1 ||
+      (type === 'image/png' && animatedPng(data))
+    ) {
       throw new RequestError(400, 'Choose a still JPEG, PNG or WebP photo.')
     }
     // Apply EXIF orientation before sharp strips metadata on output.

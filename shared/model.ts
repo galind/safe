@@ -4,6 +4,17 @@ export const sections = {
   archive: 'Archive',
 } as const
 export type Section = keyof typeof sections
+export const sectionKeys = Object.keys(sections) as Section[]
+
+export const photoTypes = ['image/jpeg', 'image/png', 'image/webp']
+const photoMiB = 20
+export const limits = {
+  photos: 12,
+  photoBytes: photoMiB * 1024 * 1024,
+  photoSize: `${photoMiB} MiB`,
+  shortText: 200,
+  longText: 10_000,
+} as const
 
 export const fields = {
   brand: 'Brand',
@@ -35,9 +46,10 @@ export const fields = {
   notes: 'Notes',
 } as const
 export type Field = keyof typeof fields
+export const fieldKeys = Object.keys(fields) as Field[]
 export type WatchInput = Record<Field, string> & { status: Section }
 export function blankWatch(status: Section = 'collection'): WatchInput {
-  return { ...Object.fromEntries(Object.keys(fields).map((k) => [k, ''])), status } as WatchInput
+  return { ...Object.fromEntries(fieldKeys.map((k) => [k, ''])), status } as WatchInput
 }
 export interface Watch extends WatchInput {
   id: string

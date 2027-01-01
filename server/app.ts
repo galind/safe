@@ -1,15 +1,16 @@
 import { resolve } from 'node:path'
 import express, { type ErrorRequestHandler, type Request } from 'express'
 import { z } from 'zod'
-import { fields, sections, type Field, type Section } from '../shared/model.ts'
+import { fieldKeys, fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
 import { openCatalogue } from './catalogue.ts'
 import { RequestError } from './errors.ts'
-import { normalizePhoto, photoTypes } from './photos.ts'
+import { normalizePhoto } from './photos.ts'
 
-const shortText = z.string().max(200).default('')
-const longText = z.string().max(10_000).default('')
-const requiredText = z.string().max(200).trim().min(1)
-const textFields = Object.fromEntries(Object.keys(fields).map((field) => [field, shortText])) as Record<
+const uploadTypes = [...photoTypes, 'application/octet-stream']
+const shortText = z.string().max(limits.shortText).default('')
+const longText = z.string().max(limits.longText).default('')
+const requiredText = z.string().max(limits.shortText).trim().min(1)
+const textFields = Object.fromEntries(fieldKeys.map((field) => [field, shortText])) as Record<
   Field,
   typeof shortText
 >
@@ -18,7 +19,7 @@ const input = z.object({
   ...textFields,
   brand: requiredText,
   model: requiredText,
-  status: z.enum(Object.keys(sections) as Section[]).default('collection'),
+  status: z.enum(sectionKeys).default('collection'),
   acquired: z.union([z.literal(''), z.iso.date()]).default(''),
   provenance: longText,
   notes: longText,
@@ -62,7 +63,7 @@ function configuredOrigin(value: string) {
   return url.origin
 }
 
-const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+const errors: ErrorRequestHandler = (error, req, res, _next) => {
   if (res.headersSent) {
     res.destroy()
     return
@@ -74,7 +75,11 @@ const errors: ErrorRequestHandler = (error, _req, res, _next) => {
   // Body-parser and URL decoding errors may include private input.
   const status = error.status
   if (status === 413)
-    res.status(413).json({ error: 'Request too large. Photos must be 20 MiB or smaller.' })
+    res.status(413).json({
+      error: req.is(uploadTypes)
+        ? `Photos must be ${limits.photoSize} or smaller.`
+        : 'Request too large.',
+    })
   else if (status === 415) res.status(415).json({ error: 'Unsupported request encoding.' })
   else if (status === 400) res.status(400).json({ error: 'Invalid request.' })
   else res.status(500).json({ error: 'Safe could not complete the request.' })
@@ -118,7 +123,7 @@ export function createApp(dataDir: string, appOrigin = '') {
   }
 
   const json = express.json({ limit: '160kb', inflate: false })
-  const raw = express.raw({ type: photoTypes, limit: 20 * 1024 * 1024, inflate: false })
+  const raw = express.raw({ type: uploadTypes, limit: limits.photoBytes, inflate: false })
 
   api.get('/health', (_req, res) => {
     res.json({ ok: true })
@@ -148,7 +153,7 @@ export function createApp(dataDir: string, appOrigin = '') {
   api.post('/watches/:id/photos', raw, async (req, res) => {
     const { id } = req.params
     const expected = revision(req)
-    const type = req.is(photoTypes)
+    const type = req.is(uploadTypes)
     if (!type) throw new RequestError(415, 'Choose a JPEG, PNG or WebP photo.')
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new RequestError(400, 'Empty photo.')
     catalogue.checkUpload(id, expected)

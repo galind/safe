@@ -1,13 +1,19 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Plus, Search, X, ArrowLeft, ChevronLeft } from 'lucide-react'
-import { blankWatch, sections, type Watch, type Section, type WatchInput } from '../shared/model.ts'
-import { api, message, RequestError } from './api.ts'
-import { asInput, Details, DrawerNumber, Editor, FirstWatch } from './Record.tsx'
-import { checkFiles, Gallery, Portrait } from './Photos.tsx'
+import { Plus, Search, X, ChevronLeft } from 'lucide-react'
+import {
+  sectionKeys,
+  sections,
+  blankWatch,
+  type Watch,
+  type Section,
+  type WatchInput,
+} from '../shared/model.ts'
+import { api, isConflict, message, unconfirmed } from './api.ts'
+import { Details, DrawerNumber, Editor, FirstWatch } from './Record.tsx'
+import { Gallery, Portrait } from './Photos.tsx'
 import './style.css'
 
-const tabs = Object.keys(sections) as Section[]
 // The inline form and full editor share a save key, including after a lost reply.
 function newDraft(section: Section) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
@@ -23,7 +29,8 @@ function fold(s: string) {
     .replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, '')
 }
-function matches(w: Watch, q: string) {
+function matches(w: Watch, q: string | null) {
+  if (!q) return true
   const text = fold(
     [w.brand, w.model, w.reference, w.year, w.calibre, w.movement, w.dial, w.material].join(' '),
   )
@@ -33,21 +40,20 @@ function matches(w: Watch, q: string) {
     .every((t) => text.includes(fold(t)))
 }
 
-type Panel = 'view' | 'add' | 'edit'
+type Panel = { mode: 'view' | 'edit'; id: string } | { mode: 'add' }
 
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
   const [section, show] = useState<Section>('collection')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [query, filter] = useState('')
-  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState<string | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
-  const [id, select] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const dirty = useRef(false)
+  const viewing = panel?.mode === 'view'
+  const editing = panel?.mode === 'add' || panel?.mode === 'edit'
+  const searching = query !== null && !viewing
   const [drafts, setDrafts] = useState(() => ({
     collection: newDraft('collection'),
     wishlist: newDraft('wishlist'),
@@ -57,16 +63,18 @@ function App() {
   const lastDrawer = useRef('')
   const back = useRef<HTMLButtonElement>(null)
   const [busy, lock] = useState(false)
-  const [error, setError] = useState('')
-  const [conflict, stale] = useState(false)
-  const watch = watches.find((w) => w.id === id)
+  const [problem, setProblem] = useState<{ text: string; conflict?: boolean }>()
+  const conflict = !!problem?.conflict
+  const watch = panel && panel.mode !== 'add' ? watches.find((w) => w.id === panel.id) : undefined
+  let error = problem?.text ?? ''
+  if (conflict && watch) error = 'This watch changed elsewhere. Return to the list to reload it.'
+  if (conflict && !panel)
+    error = 'This watch was already saved. Reload the collection to see the latest version.'
   const [notice, announce] = useState('')
   const inSection = watches.filter((w) => w.status === section)
   const results = inSection
     .map((watch, index) => ({ watch, position: index + 1 }))
     .filter(({ watch }) => matches(watch, query))
-  const viewing = panel === 'view'
-  const editing = panel === 'add' || panel === 'edit'
 
   function clearDraft() {
     setDrafts({ ...drafts, [section]: newDraft(section) })
@@ -92,26 +100,18 @@ function App() {
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    const el = dialog.current!
-    if (editing) {
-      el.showModal()
-      el.scrollTop = 0
-      el.querySelector<HTMLInputElement>('input[name=brand]')?.focus()
-    } else {
-      el.close()
-      if (viewing) {
-        window.scrollTo(0, 0)
-        back.current?.focus({ preventScroll: true })
-        lastDrawer.current = id
-      } else if (lastDrawer.current) {
-        document.getElementById('drawer-' + lastDrawer.current)?.focus()
-        lastDrawer.current = ''
-      }
+    if (viewing) {
+      window.scrollTo(0, 0)
+      back.current?.focus({ preventScroll: true })
+      lastDrawer.current = panel.id
+    } else if (!editing && lastDrawer.current) {
+      document.getElementById('drawer-' + lastDrawer.current)?.focus()
+      lastDrawer.current = ''
     }
-  }, [editing, viewing, id])
+  }, [panel])
   useEffect(() => {
-    if (searching && !viewing) search.current?.focus()
-  }, [searching, viewing])
+    if (searching) search.current?.focus()
+  }, [searching])
   const key = useEffectEvent((e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || editing) return
     if (viewing) {
@@ -121,10 +121,10 @@ function App() {
     if (!inSection.length) return
     if (e.key === '/' && !searching) {
       e.preventDefault()
-      setSearching(true)
+      setQuery('')
     }
     if (e.key === 'Escape' && searching) {
-      endSearch()
+      setQuery(null)
       trigger.current?.focus()
     }
   })
@@ -132,32 +132,27 @@ function App() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  function endSearch() {
-    filter('')
-    setSearching(false)
-  }
-  function open(next: Panel | null, w?: Watch) {
-    dirty.current = false
+  function open(next: Panel | null) {
     announce('')
-    setError('')
-    stale(false)
-    select(w?.id ?? '')
+    setProblem(undefined)
     setPanel(next)
   }
   function cancel() {
-    if (busy || (dirty.current && !window.confirm('Discard your changes?'))) return
+    if (busy) return
     if (conflict) {
-      if (!panel || panel === 'add') clearDraft()
-      endSearch()
+      if (!watch) clearDraft()
+      setQuery(null)
       open(null)
       void refresh()
       return
     }
-    if (panel === 'add' && inSection.length) clearDraft()
-    if (panel === 'edit') open('view', watch)
+    if (panel?.mode === 'add' && inSection.length) clearDraft()
+    if (panel?.mode === 'edit') open({ mode: 'view', id: panel.id })
     else open(null)
   }
   function remember(w: Watch) {
+    show(w.status)
+    if (w.status !== section || !matches(w, query)) setQuery(null)
     setWatches((old) =>
       old.some((b) => b.id === w.id) ? old.map((b) => (b.id === w.id ? w : b)) : [w, ...old],
     )
@@ -165,67 +160,51 @@ function App() {
   async function write(task: () => Promise<void>) {
     if (busy) return
     lock(true)
-    setError('')
+    setProblem(undefined)
     try {
       await task()
     } catch (e) {
-      if (e instanceof RequestError && (e.status === 409 || e.status === 404)) {
-        stale(true)
-        setError(
-          panel === null
-            ? 'This watch was already saved. Reload the collection to see the latest version.'
-            : panel === 'add'
-              ? e.message
-              : 'This watch changed elsewhere. Return to the list to reload it.',
-        )
-      } else setError(message(e))
+      let text = message(e)
+      if (unconfirmed(e)) {
+        text += watch ? ' Refresh to check what was saved.' : ' Retry in this form to avoid duplicates.'
+      }
+      setProblem({ text, conflict: isConflict(e) })
     } finally {
       lock(false)
     }
   }
   async function upload(original: Watch, files: File[]) {
-    const problem = checkFiles(files, original.photos.length)
-    if (problem) {
-      setError(problem)
-      return
-    }
     let current = original
     for (const [index, file] of files.entries()) {
       try {
         current = await api.upload(current, file)
         remember(current)
       } catch (e) {
-        if (e instanceof RequestError && (e.status === 409 || e.status === 404)) throw e
+        if (isConflict(e)) throw e
+        if (unconfirmed(e)) {
+          throw new Error('Watch saved. Refresh to check which photos were added. ' + message(e))
+        }
         const remaining = files.length - index
-        setError(
+        throw new Error(
           'Watch saved. ' +
             (remaining === 1 ? 'One photo' : remaining + ' photos') +
             ' could not be added. ' +
             message(e),
         )
-        return
       }
     }
   }
   function save(input: WatchInput, files: File[]) {
     void write(async () => {
-      const updated =
-        panel === 'edit' ? await api.save(input, watch) : await api.save(input, undefined, draft.token)
-      if (panel !== 'edit') clearDraft()
+      const updated = watch ? await api.update(watch, input) : await api.create(input, draft.token)
+      if (!watch) clearDraft()
       remember(updated)
-      show(updated.status)
-      if (updated.status !== section || !matches(updated, query)) endSearch()
-      open('view', updated)
+      open({ mode: 'view', id: updated.id })
       await upload(updated, files)
     })
   }
   function change(action: () => Promise<Watch>) {
-    void write(async () => {
-      const updated = await action()
-      if (updated.status !== section) endSearch()
-      remember(updated)
-      show(updated.status)
-    })
+    void write(async () => remember(await action()))
   }
   function remove(w: Watch) {
     if (
@@ -237,12 +216,11 @@ function App() {
         await api.remove(w)
         setWatches((old) => old.filter((item) => item.id !== w.id))
         open(null)
-        endSearch()
+        setQuery(null)
         announce('Watch deleted')
       })
     }
   }
-  const first = !loading && !loadError && !inSection.length
   return (
     <>
       <header className="mast">
@@ -252,7 +230,7 @@ function App() {
             Safe
           </div>
           <nav aria-label="Watch sections">
-            {tabs.map((s) => (
+            {sectionKeys.map((s) => (
               <button
                 key={s}
                 aria-pressed={section === s}
@@ -261,7 +239,7 @@ function App() {
                   if (conflict) cancel()
                   else open(null)
                   show(s)
-                  endSearch()
+                  setQuery(null)
                 }}
               >
                 {sections[s]}
@@ -277,18 +255,17 @@ function App() {
                 aria-label="Search watches"
                 title="Search watches (/)"
                 disabled={busy || conflict}
-                aria-expanded={searching && !viewing}
+                aria-expanded={searching}
                 onClick={() => {
                   if (viewing) open(null)
-                  if (searching && !viewing) endSearch()
-                  else setSearching(true)
+                  setQuery(searching ? null : (query ?? ''))
                 }}
               >
                 <Search />
               </button>
               <button
                 className="primary"
-                onClick={() => open('add')}
+                onClick={() => open({ mode: 'add' })}
                 disabled={busy || conflict || loading || !!loadError}
               >
                 <Plus />
@@ -299,7 +276,7 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {searching && !viewing && (
+        {searching && (
           <div className="search">
             <Search />
             <input
@@ -308,13 +285,13 @@ function App() {
               placeholder={'Search ' + sections[section].toLowerCase()}
               aria-label={'Search ' + sections[section].toLowerCase()}
               value={query}
-              onChange={(e) => filter(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
             />
             <button
               className="icon"
               aria-label="Close search"
               onClick={() => {
-                endSearch()
+                setQuery(null)
                 trigger.current?.focus()
               }}
             >
@@ -358,22 +335,19 @@ function App() {
                   busy={busy || conflict}
                   change={change}
                   upload={(files) => void write(() => upload(watch, files))}
-                  confirmRemove={(photo) => {
-                    if (window.confirm('Permanently remove this photo?'))
-                      change(() => api.removePhoto(watch, photo))
-                  }}
+                  warn={(text) => setProblem({ text })}
                 />
               </div>
               <Details
                 watch={watch}
                 busy={busy || conflict}
-                edit={() => open('edit', watch)}
+                edit={() => open({ mode: 'edit', id: watch.id })}
                 remove={() => remove(watch)}
-                move={(status) => change(() => api.save({ ...asInput(watch), status }, watch))}
+                move={(status) => change(() => api.update(watch, { ...watch, status }))}
               />
             </div>
           </section>
-        ) : first ? (
+        ) : !inSection.length ? (
           <FirstWatch
             values={draft.input}
             change={(input) => setDrafts({ ...drafts, [section]: { ...draft, input } })}
@@ -381,14 +355,14 @@ function App() {
             error={editing ? '' : error}
             conflict={conflict}
             save={save}
-            expand={() => open('add')}
+            expand={() => open({ mode: 'add' })}
             reload={cancel}
           />
         ) : !results.length ? (
           <div className="center">
             <h1>No matches</h1>
             <p>Try a brand, model or reference.</p>
-            <button className="outline" onClick={endSearch}>
+            <button className="outline" onClick={() => setQuery(null)}>
               Clear search
             </button>
           </div>
@@ -396,7 +370,11 @@ function App() {
           <ul aria-label={sections[section]} className="grid">
             {results.map(({ watch: w, position }) => (
               <li key={w.id}>
-                <button id={'drawer-' + w.id} className="card" onClick={() => open('view', w)}>
+                <button
+                  id={'drawer-' + w.id}
+                  className="card"
+                  onClick={() => open({ mode: 'view', id: w.id })}
+                >
                   <span className="photo">
                     <Portrait watch={w} thumbnail />
                   </span>
@@ -421,46 +399,17 @@ function App() {
           {notice}
         </p>
       )}
-      <dialog
-        ref={dialog}
-        aria-labelledby="record-title"
-        className={'panel ' + (panel || '')}
-        onCancel={(e) => {
-          if (e.target !== e.currentTarget) return
-          e.preventDefault()
-          cancel()
-        }}
-        onClick={(e) => {
-          if (e.target === dialog.current) {
-            const r = e.currentTarget.getBoundingClientRect()
-            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-              cancel()
-          }
-        }}
-      >
-        <button
-          className="icon close"
-          onClick={cancel}
-          aria-label={panel === 'edit' ? 'Back to watch' : 'Close'}
-          disabled={busy}
-        >
-          {panel === 'edit' ? <ArrowLeft /> : <X />}
-        </button>
-        {editing && (
-          <Editor
-            original={panel === 'edit' ? watch : undefined}
-            initial={draft.input}
-            busy={busy}
-            error={error}
-            conflict={conflict}
-            save={save}
-            cancel={cancel}
-            dirty={() => {
-              dirty.current = true
-            }}
-          />
-        )}
-      </dialog>
+      {editing && (
+        <Editor
+          original={watch}
+          draft={draft.input}
+          busy={busy}
+          error={error}
+          conflict={conflict}
+          save={save}
+          cancel={cancel}
+        />
+      )}
     </>
   )
 }

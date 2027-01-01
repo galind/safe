@@ -12,9 +12,9 @@
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "browsers": "playwright install chromium webkit",
-    "test:e2e": "playwright test",
+    "test:e2e": "npm run build && playwright test",
     "format": "prettier --write .",
-    "check": "prettier --check . && npm run typecheck && npm test && npm run build && npm run test:e2e",
+    "check": "prettier --check . && npm run typecheck && npm test && npm run test:e2e",
     "test:container": "sh scripts/container-smoke.sh",
     "package": "sh scripts/package.sh"
   },

@@ -36,10 +36,14 @@ Back up **before** changing images. These commands stop Safe briefly, write an a
 umask 077
 backup="$HOME/safe-$(date +%Y%m%d-%H%M%S).tar"
 docker compose stop safe &&
-  docker compose run --rm --no-deps -T safe tar -C /data -cf - . > "$backup"
+  docker compose run --rm --no-deps -T safe tar -C /data -cf - . > "$backup.part" &&
+  tar -tf "$backup.part" ./safe.sqlite &&
+  mv "$backup.part" "$backup" &&
+  echo "Saved $backup"
 docker compose start safe
-tar -tf "$backup"
 ```
+
+Check that Safe restarted and the command printed `Saved` with the archive path. If it didn't, stop before upgrading. A `.part` file may be incomplete or missing the database.
 
 To test recovery, use a fresh project name and a different port. Set `backup` to your own trusted archive. Run these commands next to the original Compose file. This starts an isolated copy on the host at port 3081.
 
