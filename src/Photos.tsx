@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, ChevronLeft, ChevronRight, Expand, ImageOff, Trash2, X } from 'lucide-react'
-import type { Watch } from '../shared/model.ts'
+import { limits, photoTypes, type Watch } from '../shared/model.ts'
 import { api } from './api.ts'
 import classic from './art/classic.svg'
 import gmt from './art/gmt.svg'
@@ -47,14 +47,16 @@ export function Portrait({
 export function PhotoPicker({
   count,
   choose,
+  warn,
   disabled = false,
 }: {
   count: number
   choose: (files: File[]) => void
+  warn: (reason: string) => void
   disabled?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
-  if (count >= 12) return null
+  if (count >= limits.photos) return null
   return (
     <>
       <button
@@ -70,24 +72,27 @@ export function PhotoPicker({
         ref={input}
         hidden
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={photoTypes.join(',')}
         multiple
         aria-label="Select photos"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
           e.target.value = ''
-          if (files.length) choose(files)
+          if (!files.length) return
+          const reason = checkFiles(files, count)
+          warn(reason)
+          if (!reason) choose(files)
         }}
       />
     </>
   )
 }
 
-export function checkFiles(files: File[], count: number) {
-  if (files.length + count > 12) return 'Each watch can have up to 12 photos.'
-  if (files.some((f) => !['image/jpeg', 'image/webp', 'image/png'].includes(f.type)))
-    return 'Choose a JPEG, PNG or WebP photo.'
-  if (files.some((f) => f.size > 20 * 1024 * 1024)) return 'Each photo must be 20 MB or smaller.'
+function checkFiles(files: File[], count: number) {
+  if (files.length + count > limits.photos) return `Each watch can have up to ${limits.photos} photos.`
+  if (files.some((f) => !photoTypes.includes(f.type))) return 'Choose a JPEG, PNG or WebP photo.'
+  if (files.some((f) => f.size > limits.photoBytes))
+    return `Each photo must be ${limits.photoSize} or smaller.`
   return ''
 }
 
@@ -113,10 +118,10 @@ type GalleryProps = {
   busy: boolean
   change: (action: () => Promise<Watch>) => void
   upload: (files: File[]) => void
-  confirmRemove: (id: string) => void
+  warn: (reason: string) => void
 }
 
-export function Gallery({ watch, busy, change, upload, confirmRemove }: GalleryProps) {
+export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
   const { photos } = watch
   const viewer = useRef<HTMLDialogElement>(null)
   const [chosen, setChosen] = useState<string>()
@@ -168,6 +173,7 @@ export function Gallery({ watch, busy, change, upload, confirmRemove }: GalleryP
         <PhotoPicker
           count={photos.length}
           disabled={busy}
+          warn={warn}
           choose={(files) => {
             setChosen(undefined)
             upload(files)
@@ -190,7 +196,10 @@ export function Gallery({ watch, busy, change, upload, confirmRemove }: GalleryP
             className="icon danger"
             disabled={busy}
             aria-label="Remove photo"
-            onClick={() => confirmRemove(id)}
+            onClick={() => {
+              if (window.confirm('Permanently remove this photo?'))
+                change(() => api.removePhoto(watch, id))
+            }}
           >
             <Trash2 />
           </button>

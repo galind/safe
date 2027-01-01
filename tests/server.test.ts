@@ -350,6 +350,24 @@ test('invalid, mismatched and oversized uploads leave no gallery or revision cha
   assert.deepEqual(await list(), [watch])
 })
 
+test('animated PNG and WebP uploads cannot silently become single-frame photos', async (t) => {
+  const { request, create, list } = await fixture(t)
+  const watch = await create()
+  const path = watches + '/' + watch.id + '/photos'
+  // Two 8x8 frames, red then blue. Sharp reports no page count for APNG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAIAAAACAAAAAAAAAAAAAEAAgAA/F3r2gAAABJJREFUCJlj+M/AgBVhFx20EgAo/z/BUyqnpQAAABpmY1RMAAAAAQAAAAgAAAAIAAAAAAAAAAAAAQACAABnLgEOAAAAFGZkQVQAAAACCJljYGD4jwMNKQkAqXA/wZo5aWEAAAAASUVORK5CYII=',
+    'base64',
+  )
+  const frames = Buffer.concat([Buffer.alloc(8 * 8 * 3, 50), Buffer.alloc(8 * 8 * 3, 180)])
+  const webp = await sharp(frames, { raw: { width: 8, height: 16, channels: 3, pageHeight: 8 } })
+    .webp({ delay: [100, 100] })
+    .toBuffer()
+  await failure(request(path, upload(watch, png)), 400)
+  await failure(request(path, upload(watch, webp, 'image/webp')), 400)
+  assert.deepEqual(await list(), [watch])
+})
+
 test('caps the gallery at twelve photos and frees capacity on deletion', async (t) => {
   const { request, create, list } = await fixture(t)
   let watch = await create()

@@ -1,15 +1,16 @@
-import { useState } from 'react'
-import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, ChevronDown, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
-  blankWatch,
+  fieldKeys,
   fields,
+  limits,
   sections,
   type Field,
   type Watch,
   type WatchInput,
   type Section,
 } from '../shared/model.ts'
-import { PhotoPicker, Preview, checkFiles } from './Photos.tsx'
+import { PhotoPicker, Preview } from './Photos.tsx'
 
 const groups: [string, Field[]][] = [
   ['Case', ['material', 'diameter', 'thickness', 'lugToLug', 'lugWidth', 'waterResistance']],
@@ -21,12 +22,6 @@ const groups: [string, Field[]][] = [
 const options: Partial<Record<Field, string[]>> = {
   box: ['Original', 'Replacement', 'No'],
   papers: ['Original', 'Replacement', 'No'],
-}
-
-export function asInput(w: Watch): WatchInput {
-  const values = blankWatch(w.status)
-  for (const key of Object.keys(fields) as Field[]) values[key] = w[key]
-  return values
 }
 
 function SectionPicker({
@@ -147,7 +142,7 @@ function IdentityFields({
         name={field}
         value={values[field]}
         required
-        maxLength={200}
+        maxLength={limits.shortText}
         pattern=".*\S.*"
         title="Enter at least one non-space character"
         onChange={(e) => change({ ...values, [field]: e.target.value })}
@@ -219,20 +214,36 @@ export function FirstWatch({
 
 type EditorProps = {
   original?: Watch
-  initial: WatchInput
+  draft: WatchInput
   busy: boolean
   error: string
   conflict: boolean
   save: (values: WatchInput, files: File[]) => void
   cancel: () => void
-  dirty: () => void
 }
 
-export function Editor({ original, initial, busy, error, conflict, save, cancel, dirty }: EditorProps) {
-  const [values, set] = useState(() => (original ? asInput(original) : initial))
+export function Editor({ original, draft, busy, error, conflict, save, cancel }: EditorProps) {
+  const initial = original ?? draft
+  const [values, set] = useState<WatchInput>(initial)
   const [files, queue] = useState<File[]>([])
   const [warning, warn] = useState('')
   const count = (original?.photos.length || 0) + files.length
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    el.querySelector<HTMLInputElement>('input[name=brand]')?.focus()
+    return () => el.close()
+  }, [])
+  function close() {
+    if (busy) return
+    const changed =
+      files.length > 0 ||
+      values.status !== initial.status ||
+      fieldKeys.some((key) => values[key] !== initial[key])
+    if (!changed || window.confirm('Discard your changes?')) cancel()
+  }
+
   function input(k: Field) {
     const choices = options[k]
     const long = k === 'provenance' || k === 'notes'
@@ -240,7 +251,6 @@ export function Editor({ original, initial, busy, error, conflict, save, cancel,
       name: k,
       value: values[k],
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-        dirty()
         set({ ...values, [k]: e.target.value })
       },
     }
@@ -259,14 +269,14 @@ export function Editor({ original, initial, busy, error, conflict, save, cancel,
             <ChevronDown />
           </div>
         ) : long ? (
-          <textarea {...props} rows={4} maxLength={10000} />
+          <textarea {...props} rows={4} maxLength={limits.longText} />
         ) : (
-          <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={200} />
+          <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={limits.shortText} />
         )}
       </label>
     )
   }
-  return (
+  const form = (
     <form
       className="editor"
       autoComplete="off"
@@ -278,40 +288,21 @@ export function Editor({ original, initial, busy, error, conflict, save, cancel,
       <h1 id="record-title">{original ? 'Edit watch' : 'Add watch'}</h1>
       <fieldset disabled={busy}>
         <div className="inputs">
-          <IdentityFields
-            values={values}
-            change={(input) => {
-              dirty()
-              set(input)
-            }}
-            showRequired
-          />
+          <IdentityFields values={values} change={set} showRequired />
           {input('reference')}
           {input('year')}
           <label className="span">
             Section
-            <SectionPicker
-              value={values.status}
-              choose={(status) => {
-                dirty()
-                set({ ...values, status })
-              }}
-            />
+            <SectionPicker value={values.status} choose={(status) => set({ ...values, status })} />
           </label>
         </div>
         <div className="choose-photos">
-          <PhotoPicker
-            count={count}
-            choose={(added) => {
-              const reason = checkFiles(added, count)
-              warn(reason)
-              if (!reason) {
-                dirty()
-                queue([...files, ...added])
-              }
-            }}
-          />
-          <span>{count ? count + ' of 12 photos' : 'JPEG, PNG or WebP · 20 MB each'}</span>
+          <PhotoPicker count={count} warn={warn} choose={(added) => queue([...files, ...added])} />
+          <span>
+            {count
+              ? `${count} of ${limits.photos} photos`
+              : `JPEG, PNG or WebP · ${limits.photoSize} each`}
+          </span>
         </div>
         {warning && <p role="alert">{warning}</p>}
         {files.length > 0 && (
@@ -340,7 +331,7 @@ export function Editor({ original, initial, busy, error, conflict, save, cancel,
       </fieldset>
       <footer>
         {error && <p role="alert">{error}</p>}
-        <button className="plain" type="button" onClick={cancel} disabled={busy}>
+        <button className="plain" type="button" onClick={close} disabled={busy}>
           Cancel
         </button>
         <button className="primary" type="submit" disabled={busy || conflict}>
@@ -348,5 +339,32 @@ export function Editor({ original, initial, busy, error, conflict, save, cancel,
         </button>
       </footer>
     </form>
+  )
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="record-title"
+      className="panel"
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target !== e.currentTarget) return
+        const r = e.currentTarget.getBoundingClientRect()
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+          close()
+      }}
+    >
+      <button
+        className="icon close"
+        onClick={close}
+        aria-label={original ? 'Back to watch' : 'Close'}
+        disabled={busy}
+      >
+        {original ? <ArrowLeft /> : <X />}
+      </button>
+      {form}
+    </dialog>
   )
 }
