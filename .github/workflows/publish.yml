@@ -2,24 +2,44 @@ name: Publish Safe
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    # Report invalid tags instead of silently ignoring them.
+    tags: ['**']
 
 permissions:
   contents: read
 
-concurrency:
-  group: safe-ghcr
-  cancel-in-progress: false
-
 jobs:
-  check:
+  validate:
     if: >-
       github.repository == 'galind/safe' && github.event.created &&
       !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and commit
+        id: tag
+        run: |
+          version=$(bash scripts/release-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: validate
     uses: ./.github/workflows/check.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
 
   publish:
     needs: check
+    concurrency:
+      group: safe-ghcr
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -2,17 +2,9 @@
 # Publish the two native images from this run. No rebuild or emulation here.
 set -euo pipefail
 image=${1:?expected a registry image name}
-version=$(jq -er .version package.json)
+# Recheck after the builds in case main or the newest tag changed.
+version=$(bash scripts/release-version.sh)
 fail() { echo "$*" >&2; exit 1; }
-
-number='(0|[1-9][0-9]*)'
-stable="^v${number}[.]${number}[.]${number}$"
-[[ $GITHUB_REF_NAME =~ $stable && $GITHUB_REF_NAME == "v$version" ]] ||
-  fail "Expected a stable tag matching package.json (v$version)"
-jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json >/dev/null ||
-  fail "Update both versions in package-lock.json"
-newest=$(git tag --merged HEAD --sort=-version:refname | grep -E "$stable" | sed -n '1p')
-[[ $newest == "$GITHUB_REF_NAME" ]] || fail "Refusing to move latest back from $newest"
 
 # Check both archives before writing anything to the registry.
 for arch in amd64 arm64; do
