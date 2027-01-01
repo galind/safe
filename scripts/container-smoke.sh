@@ -20,7 +20,7 @@ url=http://$(stack port safe 3000)
 curl -fsS "$url/" | grep -q '<title>Safe'
 curl -fsS "$url/api/watches" | grep -q '^\[\]$'
 watch=$(curl -fsS -H 'Content-Type: application/json' --data '{"brand":"Test","model":"Reference"}' "$url/api/watches" | node -p "JSON.parse(require('node:fs').readFileSync(0)).id")
-photo=$(curl -fsS -H 'Content-Type: image/webp' -H 'If-Match: 1' --data-binary @public/first-watch.webp "$url/api/watches/$watch/photos" | node -p "JSON.parse(require('node:fs').readFileSync(0)).photos[0]")
+photo=$(curl -fsS -H 'Content-Type: image/webp' -H 'If-Match: 1' --data-binary @tests/fixtures/first-watch.webp "$url/api/watches/$watch/photos" | node -p "JSON.parse(require('node:fs').readFileSync(0)).photos[0]")
 curl -fsS "$url/api/photos/$photo" > "$tmp/photo.webp"
 test -s "$tmp/photo.webp"
 stack stop safe
