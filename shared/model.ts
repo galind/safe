@@ -13,43 +13,51 @@ export const limits = {
   photoBytes: photoMiB * 1024 * 1024,
   photoSize: `${photoMiB} MiB`,
   shortText: 200,
-  longText: 10_000,
+  // Leave room for both old text areas and any retired specifications.
+  longText: 24_000,
 } as const
 
 export const fields = {
   brand: 'Brand',
   model: 'Model',
   reference: 'Reference',
-  serial: 'Serial number',
   year: 'Production year',
   material: 'Case material',
   diameter: 'Diameter (mm)',
-  thickness: 'Thickness (mm)',
-  lugToLug: 'Lug to lug (mm)',
   lugWidth: 'Lug width (mm)',
-  waterResistance: 'Water resistance',
-  calibre: 'Calibre',
-  movement: 'Movement type',
-  frequency: 'Frequency',
-  powerReserve: 'Power reserve',
-  dial: 'Dial',
-  hands: 'Hands',
-  crystal: 'Crystal',
-  strap: 'Strap or bracelet',
   acquired: 'Purchase date',
-  price: 'Price and currency',
+  priceCents: 'Purchase price',
   seller: 'Seller',
-  condition: 'Condition',
+  condition: 'Condition at purchase',
+  serial: 'Serial number',
   box: 'Box',
   papers: 'Papers',
-  provenance: 'Provenance',
   notes: 'Notes',
 } as const
 export type Field = keyof typeof fields
 export const fieldKeys = Object.keys(fields) as Field[]
-export type WatchInput = Record<Field, string> & { status: Section }
+type NumericField = 'priceCents' | 'diameter' | 'lugWidth'
+export type WatchInput = Record<Exclude<Field, NumericField>, string> &
+  Record<NumericField, number | null> & { status: Section }
 export function blankWatch(status: Section = 'collection'): WatchInput {
-  return { ...Object.fromEntries(fieldKeys.map((k) => [k, ''])), status } as WatchInput
+  return {
+    brand: '',
+    model: '',
+    reference: '',
+    year: '',
+    material: '',
+    diameter: null,
+    lugWidth: null,
+    acquired: '',
+    priceCents: null,
+    seller: '',
+    condition: '',
+    serial: '',
+    box: '',
+    papers: '',
+    notes: '',
+    status,
+  }
 }
 export interface Watch extends WatchInput {
   id: string
@@ -57,4 +65,10 @@ export interface Watch extends WatchInput {
   createdAt: string
   updatedAt: string
   photos: string[]
+}
+
+export const fixedChoices = {
+  condition: ['Unworn', 'Like new', 'Excellent', 'Very good', 'Good', 'Fair', 'Poor'],
+  box: ['Original', 'Replacement', 'No'],
+  papers: ['Original', 'Replacement', 'No'],
 }

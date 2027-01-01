@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
-import { limits, type Watch, type WatchInput } from '../shared/model.ts'
+import { fields, fixedChoices, limits, type Watch, type WatchInput } from '../shared/model.ts'
+import { choiceKey, cleanChoice, suggestions, type ChoiceField } from '../shared/choices.ts'
 import { RequestError } from './errors.ts'
+import { upgradeWatch } from './upgrade.ts'
 
 // Never load image blobs when listing watches or checking a revision.
 const selectWatch = `
@@ -78,6 +80,42 @@ export function openCatalogue(dataDir: string) {
     }
   }
 
+  // Missing priceCents identifies the pre-EUR format. A JSON null is already
+  // upgraded. Keep watch IDs, revisions, dates, retry tokens and photos intact.
+  transaction(() => {
+    const old = db.prepare(
+      "SELECT id, details FROM watches WHERE json_type(details, '$.priceCents') IS NULL",
+    )
+    const save = db.prepare('UPDATE watches SET details = ? WHERE id = ?')
+    for (const row of old.all()) {
+      save.run(JSON.stringify(upgradeWatch(JSON.parse(row.details as string))), row.id)
+    }
+  })
+
+  const savedNames = db.prepare(`
+    SELECT details ->> 'brand' AS brand, details ->> 'material' AS material,
+           details ->> 'seller' AS seller FROM watches ORDER BY rowid DESC`)
+
+  function prepareDetails(input: WatchInput, original?: Watch) {
+    for (const field of ['condition', 'box', 'papers'] as const) {
+      const value = input[field]
+      if (value && value !== original?.[field] && !fixedChoices[field].includes(value)) {
+        throw new RequestError(400, `Check the value for ${fields[field]}.`)
+      }
+    }
+    // Resolve typed names inside the write transaction, even if another tab
+    // saved the same option with different capitalization since the form opened.
+    const changed = (['brand', 'material', 'seller'] as const).filter(
+      (key) => input[key] !== original?.[key],
+    )
+    if (!changed.length) return
+    const names = suggestions(savedNames.all() as Pick<WatchInput, ChoiceField>[])
+    for (const field of changed) {
+      const value = input[field]
+      input[field] = names[field].get(choiceKey(value)) ?? cleanChoice(value)
+    }
+  }
+
   function edit(id: string, revision: number, operation: (watch: Watch) => void): Watch {
     return transaction(() => {
       operation(current(id, revision))
@@ -107,6 +145,7 @@ export function openCatalogue(dataDir: string) {
 
     create(input: WatchInput, token?: string): Watch {
       return transaction(() => {
+        prepareDetails(input)
         // Remember only opaque IDs, including after deletion. A late retry must
         // never bring a deleted watch back or overwrite a later edit.
         if (token) {
@@ -132,7 +171,8 @@ export function openCatalogue(dataDir: string) {
     },
 
     update(id: string, revision: number, input: WatchInput) {
-      return edit(id, revision, () => {
+      return edit(id, revision, (watch) => {
+        prepareDetails(input, watch)
         db.prepare('UPDATE watches SET details = ? WHERE id = ?').run(JSON.stringify(input), id)
       })
     },

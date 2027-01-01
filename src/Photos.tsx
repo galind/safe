@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, ChevronLeft, ChevronRight, Expand, ImageOff, Trash2, X } from 'lucide-react'
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  ImageOff,
+  Trash2,
+  WatchIcon,
+  X,
+} from 'lucide-react'
 import { limits, photoTypes, type Watch } from '../shared/model.ts'
 import { api } from './api.ts'
-import classic from './art/classic.svg'
-import gmt from './art/gmt.svg'
-import regulator from './art/regulator.svg'
-import sector from './art/sector.svg'
-
-const designs = [classic, gmt, regulator, sector]
 
 export function Portrait({
   watch,
@@ -19,28 +23,21 @@ export function Portrait({
   thumbnail?: boolean
 }) {
   const [failed, setFailed] = useState('')
-  if (id && failed !== id)
-    return (
-      <img
-        loading={thumbnail ? 'lazy' : 'eager'}
-        alt={thumbnail ? '' : watch.brand + ' ' + watch.model}
-        src={'/api/photos/' + id + (thumbnail ? '?size=thumb' : '')}
-        onError={() => setFailed(id)}
-      />
-    )
-  if (id)
+  if (!id) return <WatchIcon className="placeholder" aria-hidden="true" />
+  if (failed === id)
     return (
       <span className="missing">
         <ImageOff />
         Photo unavailable
       </span>
     )
-  // Keep the decorative drawing consistent across the drawer and detail view.
-  const hash = Array.from(watch.brand + watch.model).reduce((n, c) => n + c.charCodeAt(0), 0)
   return (
-    <span className="placeholder" aria-hidden="true" title="Illustration · No photo">
-      <img alt="" src={designs[hash % designs.length]} />
-    </span>
+    <img
+      loading={thumbnail ? 'lazy' : 'eager'}
+      alt={thumbnail ? '' : watch.brand + ' ' + watch.model}
+      src={'/api/photos/' + id + (thumbnail ? '?size=thumb' : '')}
+      onError={() => setFailed(id)}
+    />
   )
 }
 
@@ -128,6 +125,17 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
   const id = chosen && photos.includes(chosen) ? chosen : photos[0]
   const index = photos.indexOf(id)
   const move = (n: number) => setChosen(photos[(index + n + photos.length) % photos.length])
+  const picker = (
+    <PhotoPicker
+      count={photos.length}
+      disabled={busy}
+      warn={warn}
+      choose={(files) => {
+        setChosen(undefined)
+        upload(files)
+      }}
+    />
+  )
   const controls = photos.length > 1 && (
     <>
       <button className="icon prev" aria-label="Previous photo" onClick={() => move(-1)}>
@@ -151,7 +159,7 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
             <Expand />
           </button>
         ) : (
-          <Portrait watch={watch} />
+          picker
         )}
         {controls}
       </div>
@@ -169,19 +177,10 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
           ))}
         </div>
       )}
-      <div className="rail">
-        <PhotoPicker
-          count={photos.length}
-          disabled={busy}
-          warn={warn}
-          choose={(files) => {
-            setChosen(undefined)
-            upload(files)
-          }}
-        />
-        {!id && <span className="cover-mark">No photo</span>}
-        {id &&
-          (index > 0 ? (
+      {id && (
+        <div className="rail">
+          {picker}
+          {index > 0 ? (
             <button className="plain" disabled={busy} onClick={() => change(() => api.cover(watch, id))}>
               Set as cover
             </button>
@@ -190,8 +189,7 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
               <Check />
               Cover
             </span>
-          ))}
-        {id && (
+          )}
           <button
             className="icon danger"
             disabled={busy}
@@ -203,8 +201,8 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
           >
             <Trash2 />
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {id && (
         <dialog
           aria-label="Full photo"

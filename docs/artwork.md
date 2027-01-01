@@ -1,6 +1,4 @@
-# Watch artwork
-
-For watches without a photo, Safe chooses one of four [SVG illustrations](../src/art/) using the brand and model. These generic drawings are decorative and never enter the database. The first uploaded photo replaces the drawing.
+# Sample watch photo
 
 The browser and container tests use [a generated still life](../tests/fixtures/first-watch.webp) as a sample upload. The built-in imagegen tool generated the image with the following prompt. Sharp encoded the result as WebP.
 

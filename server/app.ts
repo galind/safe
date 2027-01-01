@@ -1,28 +1,35 @@
 import { resolve } from 'node:path'
 import express, { type ErrorRequestHandler, type Request } from 'express'
 import { z } from 'zod'
-import { fieldKeys, fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
+import { fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
 import { openCatalogue } from './catalogue.ts'
 import { RequestError } from './errors.ts'
 import { normalizePhoto } from './photos.ts'
 
 const uploadTypes = [...photoTypes, 'application/octet-stream']
 const shortText = z.string().max(limits.shortText).default('')
-const longText = z.string().max(limits.longText).default('')
 const requiredText = z.string().max(limits.shortText).trim().min(1)
-const textFields = Object.fromEntries(fieldKeys.map((field) => [field, shortText])) as Record<
-  Field,
-  typeof shortText
->
+const millimetres = z.number().positive().nullable().default(null)
 
 const input = z.object({
-  ...textFields,
   brand: requiredText,
   model: requiredText,
-  status: z.enum(sectionKeys).default('collection'),
+  reference: shortText,
+  year: shortText,
+  material: shortText,
+  diameter: millimetres,
+  lugWidth: millimetres,
   acquired: z.union([z.literal(''), z.iso.date()]).default(''),
-  provenance: longText,
-  notes: longText,
+  priceCents: z.int().nonnegative().nullable().default(null),
+  seller: shortText,
+  condition: shortText,
+  serial: shortText,
+  box: shortText,
+  papers: shortText,
+  notes: z.string().max(limits.longText).default(''),
+  status: z.enum(sectionKeys).default('collection'),
+  // A stale editor must not overwrite migrated details with the old payload.
+  price: z.never().optional(),
 })
 const update = input.extend({ revision: z.int().positive() })
 const uuid = z.uuid()
@@ -32,6 +39,7 @@ function jsonBody<T>(req: Request, schema: z.ZodType<T>): T {
   const result = schema.safeParse(req.body)
   if (result.success) return result.data
   const field = result.error.issues[0]?.path[0]
+  if (field === 'price') throw new RequestError(400, 'Reload Safe to use the new purchase price field.')
   if (field === 'revision') throw new RequestError(400, 'A valid watch revision is required.')
   if (field === 'acquired') throw new RequestError(400, 'Enter a calendar date in YYYY-MM-DD format.')
   if (field === 'status') throw new RequestError(400, 'Choose a valid section.')
