@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, ChevronLeft, ChevronRight, Expand, ImageOff, Trash2, X } from 'lucide-react'
 import type { Watch } from '../shared/model.ts'
 import { api } from './api.ts'
+import classic from './art/classic.svg'
+import gmt from './art/gmt.svg'
+import regulator from './art/regulator.svg'
+import sector from './art/sector.svg'
+
+const designs = [classic, gmt, regulator, sector]
 
 export function Portrait({
   watch,
@@ -17,40 +23,24 @@ export function Portrait({
     return (
       <img
         loading={thumbnail ? 'lazy' : 'eager'}
-        alt={watch.brand + ' ' + watch.model}
+        alt={thumbnail ? '' : watch.brand + ' ' + watch.model}
         src={'/api/photos/' + id + (thumbnail ? '?size=thumb' : '')}
         onError={() => setFailed(id)}
       />
     )
   if (id)
     return (
-      <div className="missing">
+      <span className="missing">
         <ImageOff />
         Photo unavailable
-      </div>
+      </span>
     )
-  const tone = Array.from(watch.brand + watch.model).reduce((s, c) => s + c.charCodeAt(0), 0) % 4
+  // Keep the decorative drawing consistent across the drawer and detail view.
+  const hash = Array.from(watch.brand + watch.model).reduce((n, c) => n + c.charCodeAt(0), 0)
   return (
-    <div className={'placeholder tone-' + tone} aria-hidden="true">
-      <svg viewBox="0 0 160 160" fill="none" stroke="currentColor">
-        <g strokeWidth=".8">
-          <circle cx="80" cy="80" r="72" />
-          <circle cx="80" cy="80" r="68" />
-          <circle cx="80" cy="80" r="55" opacity=".45" />
-        </g>
-        {Array.from({ length: 60 }, (_, i) => (
-          <path
-            key={i}
-            d={i % 5 ? 'M80 15v3' : 'M80 15v10'}
-            strokeWidth={i % 5 ? 0.7 : 2}
-            transform={'rotate(' + i * 6 + ' 80 80)'}
-          />
-        ))}
-        <path d="M80 81 48 59 81 79 120 51 81 81Z" strokeWidth="1.5" fill="currentColor" />
-        <path d="M76 67l20 66" strokeWidth=".7" />
-        <circle cx="80" cy="80" r="3" fill="currentColor" />
-      </svg>
-    </div>
+    <span className="placeholder" aria-hidden="true" title="Illustration · No photo">
+      <img alt="" src={designs[hash % designs.length]} />
+    </span>
   )
 }
 
@@ -183,6 +173,7 @@ export function Gallery({ watch, busy, change, upload, confirmRemove }: GalleryP
             upload(files)
           }}
         />
+        {!id && <span className="cover-mark">No photo</span>}
         {id &&
           (index > 0 ? (
             <button className="plain" disabled={busy} onClick={() => change(() => api.cover(watch, id))}>

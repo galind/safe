@@ -24,7 +24,7 @@ const test = base.extend<{ url: string }>({
     }
   },
 })
-const sample = resolve('public/first-watch.webp')
+const sample = resolve('tests/fixtures/first-watch.webp')
 
 test('save photos, change the cover, edit, move through all sections and delete', async ({
   page,
@@ -34,9 +34,9 @@ test('save photos, change the cover, edit, move through all sections and delete'
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
-  await expect(page.getByRole('heading', { name: 'Your first watch' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
   await page.screenshot({ scale: 'css', path: info.outputPath('empty.png') })
-  await button('Add watch').click()
+  await button('open the full editor').click()
   await page.getByLabel('Brand *').fill('Élan')
   await page.getByLabel('Model *').fill('Série 1')
   await page.getByLabel('Reference').fill('ABC-123')
@@ -85,7 +85,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
     'aria-pressed',
     'true',
   )
-  await button('Close').click()
+  await button('Back to Collection').click()
   await page.reload()
   const card = page.locator('.card')
   await expect(card).toContainText('Série 2')
@@ -106,7 +106,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(button('Photo 2')).toHaveCount(0)
   page.once('dialog', (d) => d.accept())
   await button('Delete watch').click()
-  await expect(page.getByText('Your first watch', { exact: true })).toBeVisible()
+  await expect(page.getByText('Add your first watch', { exact: true })).toBeVisible()
   expect(await (await page.request.get(url + '/api/watches')).json()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -116,13 +116,13 @@ test('photo failure keeps the record and stale changes cannot overwrite newer ed
   url,
 }) => {
   await page.goto(url)
-  await page.getByText('Add your first watch').click()
+  await page.getByRole('button', { name: 'open the full editor' }).click()
   await page.getByLabel('Brand *').fill('Example')
   await page.getByLabel('Model *').fill('Automatic')
   await page
     .getByLabel('Select photos')
     .setInputFiles({ name: 'invalid.jpeg', mimeType: 'image/jpeg', buffer: Buffer.from('bad') })
-  await page.getByText('Save watch').click()
+  await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('Watch saved')
   await page.getByLabel('Select photos').setInputFiles(sample)
   await expect(page.getByText('Cover', { exact: true })).toBeVisible()
@@ -141,15 +141,15 @@ test('photo failure keeps the record and stale changes cannot overwrite newer ed
 })
 
 test('photographs and placeholder dials, long names and narrow screens', async ({ page, url }, info) => {
-  for (const [brand, model, reference] of [
-    ['Lumière', 'Régulateur', 'R 39'],
-    ['Meridian', 'Field GMT', '175/1'],
-    ['North', 'A very long model name that needs several lines to display', '1929'],
-    ['Arden', 'Classique', 'A-42'],
+  for (const [brand, model, reference, year] of [
+    ['Lumière', 'Régulateur', 'R 39', '1999'],
+    ['Meridian', 'Field GMT', '175/1', '2006'],
+    ['North', 'Sector', 'S-29', '1938'],
+    ['Arden', 'Classique', 'A-42', '1964'],
   ]) {
     const w = await (
       await page.request.post(url + '/api/watches', {
-        data: { brand, model, reference, status: 'collection' },
+        data: { brand, model, reference, year, status: 'collection' },
       })
     ).json()
     if (brand === 'Arden') {
@@ -162,14 +162,45 @@ test('photographs and placeholder dials, long names and narrow screens', async (
   }
   await page.goto(url)
   await expect(page.locator('.card')).toHaveCount(4)
-  await page.locator('.card img').evaluate((img: HTMLImageElement) => img.decode())
+  await expect(page.locator('.brand')).toHaveCSS('font-family', /Georgia/)
+  await expect(page.locator('.card strong').first()).toHaveCSS('font-family', /Georgia/)
+  await expect(page.locator('.stamp').first()).toHaveCSS('font-family', /monospace/)
+  const columns = await page
+    .locator('.card')
+    .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size)
+  expect(columns).toBe(info.project.name === 'phone' ? 1 : 2)
+  await page
+    .locator('.card img')
+    .evaluateAll((images: HTMLImageElement[]) => Promise.all(images.map((img) => img.decode())))
   await page.screenshot({ scale: 'css', path: info.outputPath('grid.png'), fullPage: true })
   await expect(page.locator('.placeholder')).toHaveCount(3)
+  const card = page.locator('.card').filter({ hasText: 'Field GMT' })
+  await expect(card.locator('.plate')).toHaveText('03')
+  await page.keyboard.press('/')
+  await page.getByRole('textbox').fill('175/1')
+  await expect(page.locator('.card')).toHaveCount(1)
+  await expect(card.locator('.plate')).toHaveText('03')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.card')).toHaveCount(4)
+  await card.click()
+  await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card).toBeFocused()
+  await page.request.post(url + '/api/watches', {
+    data: {
+      brand: 'A'.repeat(200),
+      model: 'M'.repeat(200),
+      reference: 'R'.repeat(200),
+      year: 'Y'.repeat(200),
+    },
+  })
+  await page.reload()
+  await expect(page.locator('.card')).toHaveCount(5)
   await page.setViewportSize({ width: 320, height: 680 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByText('Add watch', { exact: true }).click()
   await expect(page.getByLabel('Brand *')).toBeFocused()
-  expect(await page.locator('dialog').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  expect(await page.locator('dialog[open]').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
 test('a lost create reply followed by a newer edit and retry leaves one updated watch', async ({
@@ -177,7 +208,7 @@ test('a lost create reply followed by a newer edit and retry leaves one updated 
   url,
 }) => {
   await page.goto(url)
-  await page.getByText('Add your first watch').click()
+  await page.getByRole('button', { name: 'open the full editor' }).click()
   await page.getByLabel('Brand *').fill('Example')
   await page.getByLabel('Model *').fill('First')
   await page.route(
@@ -189,17 +220,77 @@ test('a lost create reply followed by a newer edit and retry leaves one updated 
     },
     { times: 1 },
   )
-  await page.getByText('Save watch').click()
+  await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('Could not reach')
   const [watch] = await (await page.request.get(url + '/api/watches')).json()
   const changed = await page.request.put(url + '/api/watches/' + watch.id, {
     data: { ...watch, model: 'Updated' },
   })
   expect(changed.ok()).toBeTruthy()
-  await page.getByText('Save watch').click()
+  await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('already succeeded')
   page.once('dialog', (d) => d.accept())
   await page.getByText('Cancel').click()
   await expect(page.locator('.card')).toHaveCount(1)
   await expect(page.locator('.card')).toContainText('Updated')
+})
+
+test('first drawer saves inline, keeps drafts per section and opens the full editor with those values', async ({
+  page,
+  url,
+}) => {
+  await page.goto(url)
+  const entry = page.locator('.entry')
+  const brand = entry.getByLabel('Brand')
+  const model = entry.getByLabel('Model')
+  await brand.fill('Arden')
+  await model.fill('Classique')
+  await page.getByRole('button', { name: 'Wishlist 0' }).click()
+  await expect(brand).toHaveValue('')
+  await brand.fill('North')
+  await model.fill('Sector')
+  await entry.getByRole('button', { name: 'Add watch' }).click()
+  await expect(page.getByRole('heading', { name: 'Sector' })).toBeVisible()
+  await page.getByRole('button', { name: 'Collection 0' }).click()
+  await expect(brand).toHaveValue('Arden')
+  await expect(model).toHaveValue('Classique')
+  await model.clear()
+  await model.press('/')
+  await expect(model).toHaveValue('/')
+  await expect(model).toBeFocused()
+  await model.fill('Classique')
+  await entry.getByText('open the full editor').click()
+  const editor = page.getByRole('dialog', { name: 'Add watch' })
+  await expect(editor.getByLabel('Brand *')).toHaveValue('Arden')
+  await expect(editor.getByLabel('Model *')).toHaveValue('Classique')
+  await editor.getByRole('button', { name: 'Cancel' }).click()
+  await expect(brand).toHaveValue('Arden')
+  await model.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Classique' })).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.card')).toContainText('Classique')
+  await expect(page.getByRole('button', { name: 'Wishlist 1' })).toBeVisible()
+})
+
+test('inline add safely retries a lost reply without creating a second watch', async ({ page, url }) => {
+  await page.goto(url)
+  const entry = page.locator('.entry')
+  await entry.getByLabel('Brand').fill('Meridian')
+  await entry.getByLabel('Model').fill('Field GMT')
+  await page.route(
+    '**/api/watches',
+    async (route) => {
+      const reply = await route.fetch()
+      expect(reply.status()).toBe(201)
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  const submit = entry.getByRole('button', { name: 'Add watch' })
+  await submit.click()
+  await expect(entry.getByRole('alert')).toContainText('Could not reach')
+  await submit.click()
+  await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.card')).toHaveCount(1)
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   blankWatch,
   fields,
@@ -72,13 +72,13 @@ export function Details({
 }) {
   return (
     <div className="description">
-      <p className="eyebrow">{watch.brand}</p>
-      <h1 id="record-title">{watch.model}</h1>
-      {(watch.reference || watch.year) && (
-        <p className="ref">
-          {[watch.reference && 'Ref. ' + watch.reference, watch.year].filter(Boolean).join('  ·  ')}
-        </p>
-      )}
+      <div className="identity">
+        <p className="maker">{watch.brand}</p>
+        <h1 id="record-title">{watch.model}</h1>
+        {(watch.reference || watch.year) && (
+          <p className="ref">{[watch.reference, watch.year].filter(Boolean).join('  ·  ')}</p>
+        )}
+      </div>
       <div className="record-actions">
         <SectionPicker value={watch.status} choose={move} disabled={busy} />
         <button className="outline small" onClick={edit} disabled={busy}>
@@ -122,9 +122,104 @@ export function Details({
   )
 }
 
+export function DrawerNumber({ position }: { position: number }) {
+  return (
+    <span className="plate" aria-hidden="true">
+      <span>{String(position).padStart(2, '0')}</span>
+    </span>
+  )
+}
+
+function IdentityFields({
+  values,
+  change,
+  showRequired = false,
+}: {
+  values: WatchInput
+  change: (input: WatchInput) => void
+  showRequired?: boolean
+}) {
+  return (['brand', 'model'] as const).map((field) => (
+    <label key={field}>
+      {fields[field]}
+      {showRequired && ' *'}
+      <input
+        name={field}
+        value={values[field]}
+        required
+        maxLength={200}
+        pattern=".*\S.*"
+        title="Enter at least one non-space character"
+        onChange={(e) => change({ ...values, [field]: e.target.value })}
+      />
+    </label>
+  ))
+}
+
+const firstTitles = {
+  collection: 'Add your first watch',
+  wishlist: 'Start your wishlist',
+  archive: 'Add a watch to the archive',
+}
+
+export function FirstWatch({
+  values,
+  change,
+  busy,
+  error,
+  conflict,
+  save,
+  expand,
+  reload,
+}: {
+  values: WatchInput
+  change: (input: WatchInput) => void
+  busy: boolean
+  error: string
+  conflict: boolean
+  save: (input: WatchInput, files: File[]) => void
+  expand: () => void
+  reload: () => void
+}) {
+  return (
+    <section className="entry">
+      <DrawerNumber position={1} />
+      <h1>{firstTitles[values.status]}</h1>
+      <p>
+        Add photos, specifications and notes later or{' '}
+        <button className="expand" disabled={busy || conflict} onClick={expand}>
+          open the full editor
+        </button>
+        .
+      </p>
+      <form
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!busy && !conflict) save(values, [])
+        }}
+      >
+        <fieldset disabled={busy || conflict}>
+          <IdentityFields values={values} change={change} />
+          <button type="submit" className="primary">
+            <Plus />
+            {busy ? 'Saving…' : 'Add watch'}
+          </button>
+        </fieldset>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {conflict && (
+        <button className="outline" onClick={reload}>
+          Reload collection
+        </button>
+      )}
+    </section>
+  )
+}
+
 type EditorProps = {
   original?: Watch
-  section: Section
+  initial: WatchInput
   busy: boolean
   error: string
   conflict: boolean
@@ -133,8 +228,8 @@ type EditorProps = {
   dirty: () => void
 }
 
-export function Editor({ original, section, busy, error, conflict, save, cancel, dirty }: EditorProps) {
-  const [values, set] = useState(() => (original ? asInput(original) : blankWatch(section)))
+export function Editor({ original, initial, busy, error, conflict, save, cancel, dirty }: EditorProps) {
+  const [values, set] = useState(() => (original ? asInput(original) : initial))
   const [files, queue] = useState<File[]>([])
   const [warning, warn] = useState('')
   const count = (original?.photos.length || 0) + files.length
@@ -149,11 +244,9 @@ export function Editor({ original, section, busy, error, conflict, save, cancel,
         set({ ...values, [k]: e.target.value })
       },
     }
-    const required = k === 'brand' || k === 'model'
     return (
       <label key={k} className={long ? 'span' : ''}>
         {fields[k]}
-        {required ? ' *' : ''}
         {choices ? (
           <div className="select-wrap">
             <select {...props}>
@@ -168,14 +261,7 @@ export function Editor({ original, section, busy, error, conflict, save, cancel,
         ) : long ? (
           <textarea {...props} rows={4} maxLength={10000} />
         ) : (
-          <input
-            {...props}
-            type={k === 'acquired' ? 'date' : 'text'}
-            maxLength={200}
-            required={required}
-            pattern={required ? '.*\\S.*' : undefined}
-            title={required ? 'Enter at least one non-space character' : undefined}
-          />
+          <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={200} />
         )}
       </label>
     )
@@ -192,8 +278,14 @@ export function Editor({ original, section, busy, error, conflict, save, cancel,
       <h1 id="record-title">{original ? 'Edit watch' : 'Add watch'}</h1>
       <fieldset disabled={busy}>
         <div className="inputs">
-          {input('brand')}
-          {input('model')}
+          <IdentityFields
+            values={values}
+            change={(input) => {
+              dirty()
+              set(input)
+            }}
+            showRequired
+          />
           {input('reference')}
           {input('year')}
           <label className="span">
