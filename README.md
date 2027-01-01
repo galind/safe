@@ -56,6 +56,8 @@ Open [the local app](http://127.0.0.1:3000). By default the server uses `HOST=12
 
 For UI changes, run `npm run build -- --watch` in a second terminal and refresh the browser after each build. Restart the server after server changes.
 
+In T3 Code, import the actions from `t3.json` under **Settings → Projects → Actions**. **Setup** runs `npm ci` in each new worktree. **Dev** builds Safe and prints its local URL. Each worktree gets a free port and a separate catalogue in `.tmp/dev`. Use sample data here because deleting the worktree removes that catalogue. Stop **Dev** before **Check** rebuilds the same UI.
+
 Run `npm test` for the server tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs the server tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. Tests use temporary databases and a [sample photo](docs/artwork.md).
 
 Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
