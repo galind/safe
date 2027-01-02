@@ -1,15 +1,39 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Archive, Bookmark, ChevronLeft, Plus, Search, WatchIcon, X } from 'lucide-react'
-import { sectionKeys, sections, type Watch, type Section, type WatchInput } from '../shared/model.ts'
+import {
+  Archive,
+  Bookmark,
+  ChartNoAxesCombined,
+  ChevronLeft,
+  Plus,
+  Search,
+  WatchIcon,
+  X,
+} from 'lucide-react'
+import {
+  emptySale,
+  hasSale,
+  sectionKeys,
+  sections,
+  type Watch,
+  type Section,
+  type WatchInput,
+} from '../shared/model.ts'
 import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
 import { Details, Editor } from './Record.tsx'
+import { Dashboard, type Selection } from './Dashboard.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
 import { useNavigation } from './navigation.ts'
 import './style.css'
 
 const emptySections = {
+  home: {
+    Icon: ChartNoAxesCombined,
+    title: 'Start your collection',
+    description: 'Add a watch to track your collection over time, or record a past sale in Archive.',
+    action: 'Add watch',
+  },
   collection: {
     Icon: WatchIcon,
     title: 'Start your collection',
@@ -30,7 +54,7 @@ const emptySections = {
   },
 }
 
-function EmptySection({ section, add }: { section: Section; add: () => void }) {
+function EmptySection({ section, add }: { section: keyof typeof emptySections; add: () => void }) {
   const { Icon, title, description, action } = emptySections[section]
   return (
     <section className="empty-section" aria-labelledby="empty-title">
@@ -64,6 +88,7 @@ function matches(w: Watch, q: string | null) {
 
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
+  const [selection, select] = useState<Selection>({ year: null })
   const choices = useMemo(() => suggestions(watches), [watches])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -75,7 +100,7 @@ function App() {
   const [problem, setProblem] = useState<{ text: string; conflict?: boolean }>()
   const conflict = !!problem?.conflict
   const [notice, announce] = useState('')
-  const { route, path, from, query, go, link, setQuery, setDirty, canLeave } = useNavigation(
+  const { route, path, from, query, focusId, go, link, setQuery, setDirty, canLeave } = useNavigation(
     busy,
     () => {
       if (conflict) void refresh()
@@ -84,13 +109,18 @@ function App() {
     },
   )
   const watch = 'id' in route ? watches.find((w) => w.id === route.id) : undefined
+  const home = route.mode === 'home'
+  const hasHistory = watches.some((w) => w.status !== 'wishlist')
   const section = 'section' in route ? route.section : (watch?.status ?? 'collection')
   const listPath = '/' + section
+  const backPath = from === '/' ? '/' : listPath
+  const backName = backPath === '/' ? 'Home' : sections[section]
   const viewing = route.mode === 'view'
   const photo = viewing ? route.photo : undefined
   const missing = 'id' in route && !watch
   const missingPhoto = !!(photo && watch && !watch.photos.includes(photo))
-  const editing = route.mode === 'add' || route.mode === 'edit'
+  const archiving = route.mode === 'archive'
+  const editing = route.mode === 'add' || route.mode === 'edit' || archiving
   const searching = query !== null && route.mode === 'list'
   const error =
     conflict && watch
@@ -121,36 +151,37 @@ function App() {
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    let title: string = sections[section]
+    let title: string = home ? 'Home' : sections[section]
     if (missing) title = 'Watch not found'
     else if (missingPhoto) title = 'Photo not found'
-    else if (watch) title = (editing ? 'Edit ' : '') + watch.brand + ' ' + watch.model
+    else if (watch)
+      title = (archiving ? 'Archive ' : editing ? 'Edit ' : '') + watch.brand + ' ' + watch.model
     else if (editing) title = 'Add watch · ' + title
     document.title = loading || loadError ? 'Safe · Watch collection' : title + ' · Safe'
-  }, [watch, section, missing, missingPhoto, editing, loading, loadError])
+  }, [watch, section, home, missing, missingPhoto, editing, archiving, loading, loadError])
   useLayoutEffect(() => {
     if (loading || loadError || editing) return
     if (route.mode === 'view') {
       window.scrollTo(0, 0)
       back.current?.focus({ preventScroll: true })
-      lastDrawer.current = route.id
+      lastDrawer.current = focusId || 'drawer-' + route.id
       return
     }
-    const drawer = document.getElementById('drawer-' + lastDrawer.current)
+    const drawer = lastDrawer.current && document.getElementById(lastDrawer.current)
     lastDrawer.current = ''
     if (drawer) drawer.focus()
     else if (searching) search.current?.focus()
-  }, [watch?.id, viewing, editing, missingPhoto, loading, loadError, searching])
+  }, [watch?.id, viewing, home, editing, missingPhoto, loading, loadError, searching])
   const key = useEffectEvent((e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || busy || loading || loadError) return
     if (viewing || missing) {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         if (missingPhoto) showPhoto()
-        else go(listPath, 'back')
+        else go(backPath, 'back')
       }
       return
     }
-    if (editing || !inSection.length) return
+    if (home || editing || !inSection.length) return
     if (e.key === '/' && !searching) {
       e.preventDefault()
       setQuery('')
@@ -235,6 +266,23 @@ function App() {
   function change(action: () => Promise<Watch>) {
     void write(async () => remember(await action()))
   }
+  function move(status: Section) {
+    if (!watch || status === watch.status) return
+    if (status === 'archive') {
+      go('/watches/' + watch.id + '/archive')
+      return
+    }
+    if (
+      hasSale(watch) &&
+      !window.confirm(
+        'Move to ' +
+          sections[status] +
+          ' and clear the sale details? The purchase details will be kept.',
+      )
+    )
+      return
+    change(() => api.update(watch, { ...watch, ...emptySale, status }))
+  }
   function remove(w: Watch) {
     if (
       window.confirm(
@@ -253,17 +301,24 @@ function App() {
     <>
       <header className="mast">
         <div className="wrap">
-          <a className="brand" {...link('/collection')}>
+          <a className="brand" {...link('/')}>
             <img alt="" src="/safe.svg" />
             Safe
           </a>
           <nav aria-label="Watch sections">
+            <a {...link('/')} aria-current={home ? 'page' : undefined}>
+              Home
+            </a>
             {sectionKeys.map((s) => (
               <a
                 key={s}
                 {...link('/' + s)}
                 aria-current={
-                  !missing && section === s ? (route.mode === 'list' ? 'page' : 'location') : undefined
+                  !home && !missing && section === s
+                    ? route.mode === 'list'
+                      ? 'page'
+                      : 'location'
+                    : undefined
                 }
               >
                 {sections[s]}
@@ -271,24 +326,26 @@ function App() {
               </a>
             ))}
           </nav>
-          {!missing && inSection.length > 0 && (
+          {!missing && (home ? hasHistory : inSection.length > 0) && (
             <div className="actions">
-              <button
-                ref={trigger}
-                className="icon"
-                aria-label="Search watches"
-                title="Search watches (/)"
-                disabled={busy || conflict}
-                aria-expanded={searching}
-                onClick={() => {
-                  if (viewing) {
-                    lastDrawer.current = ''
-                    go(listPath, 'push', '')
-                  } else setQuery(searching ? null : '')
-                }}
-              >
-                <Search />
-              </button>
+              {!home && (
+                <button
+                  ref={trigger}
+                  className="icon"
+                  aria-label="Search watches"
+                  title="Search watches (/)"
+                  disabled={busy || conflict}
+                  aria-expanded={searching}
+                  onClick={() => {
+                    if (viewing) {
+                      lastDrawer.current = ''
+                      go(listPath, 'push', '')
+                    } else setQuery(searching ? null : '')
+                  }}
+                >
+                  <Search />
+                </button>
+              )}
               <button
                 className="primary"
                 onClick={addWatch}
@@ -336,6 +393,12 @@ function App() {
               Retry
             </button>
           </div>
+        ) : home ? (
+          hasHistory ? (
+            <Dashboard watches={watches} link={link} selection={selection} select={select} />
+          ) : (
+            <EmptySection section="home" add={addWatch} />
+          )
         ) : missing || missingPhoto ? (
           <div className="center">
             <h1>{watch ? 'Photo not found' : 'Watch not found'}</h1>
@@ -349,11 +412,11 @@ function App() {
             <a
               ref={back}
               className="back"
-              {...link(listPath, 'back')}
-              aria-label={'Back to ' + sections[section]}
+              {...link(backPath, 'back')}
+              aria-label={'Back to ' + backName}
             >
               <ChevronLeft />
-              {sections[section]}
+              {backName}
             </a>
             <div className="record">
               <div className="content">
@@ -379,7 +442,7 @@ function App() {
                 busy={busy || conflict}
                 edit={() => go(path + '/edit')}
                 remove={() => remove(watch)}
-                move={(status) => change(() => api.update(watch, { ...watch, status }))}
+                move={move}
               />
             </div>
           </section>
@@ -434,6 +497,7 @@ function App() {
           suggestions={choices}
           original={watch}
           section={section}
+          archiving={archiving}
           busy={busy}
           error={error}
           conflict={conflict}

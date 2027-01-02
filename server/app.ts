@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import express, { type ErrorRequestHandler, type Request } from 'express'
 import { z } from 'zod'
-import { fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
+import { emptySale, fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
 import { routeFor } from '../shared/routes.ts'
 import { openCatalogue } from './catalogue.ts'
 import { RequestError } from './errors.ts'
@@ -11,6 +11,8 @@ const uploadTypes = [...photoTypes, 'application/octet-stream']
 const shortText = z.string().max(limits.shortText).default('')
 const requiredText = z.string().max(limits.shortText).trim().min(1)
 const millimetres = z.number().positive().nullable().default(null)
+const date = z.union([z.literal(''), z.iso.date().refine((value) => !value.startsWith('0000'))])
+const price = z.int().nonnegative().nullable()
 
 const input = z.object({
   brand: requiredText,
@@ -20,9 +22,12 @@ const input = z.object({
   material: shortText,
   diameter: millimetres,
   lugWidth: millimetres,
-  acquired: z.union([z.literal(''), z.iso.date()]).default(''),
-  priceCents: z.int().nonnegative().nullable().default(null),
+  acquired: date.default(''),
+  priceCents: price.default(null),
   seller: shortText,
+  sold: date.optional(),
+  salePriceCents: price.optional(),
+  soldVia: z.string().max(limits.shortText).trim().optional(),
   condition: shortText,
   serial: shortText,
   box: shortText,
@@ -42,7 +47,8 @@ function jsonBody<T>(req: Request, schema: z.ZodType<T>): T {
   const field = result.error.issues[0]?.path[0]
   if (field === 'price') throw new RequestError(400, 'Reload Safe to use the new purchase price field.')
   if (field === 'revision') throw new RequestError(400, 'A valid watch revision is required.')
-  if (field === 'acquired') throw new RequestError(400, 'Enter a calendar date in YYYY-MM-DD format.')
+  if (field === 'acquired' || field === 'sold')
+    throw new RequestError(400, 'Enter a calendar date in YYYY-MM-DD format.')
   if (field === 'status') throw new RequestError(400, 'Choose a valid section.')
   const label = fields[field as Field]
   throw new RequestError(400, label ? `Check the value for ${label}.` : 'Invalid watch details.')
@@ -146,7 +152,7 @@ export function createApp(dataDir: string, appOrigin = '') {
     const token = req.get('Idempotency-Key')
     if (token !== undefined && !/^[0-9a-f]{32}$/.test(token))
       throw new RequestError(400, 'Invalid save key.')
-    res.status(201).json(catalogue.create(jsonBody(req, input), token))
+    res.status(201).json(catalogue.create({ ...emptySale, ...jsonBody(req, input) }, token))
   })
 
   api.put('/watches/:id', json, (req, res) => {

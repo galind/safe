@@ -15,16 +15,22 @@ import {
 import type { Suggestions } from '../shared/choices.ts'
 import { euroAmount, euroCents } from '../shared/price.ts'
 import { ChoiceInput } from './ChoiceInput.tsx'
+import { today } from './date.ts'
 import { PhotoPicker, Preview } from './Photos.tsx'
 
+const saleFields: Field[] = ['sold', 'salePriceCents', 'soldVia']
 const groups: [string, Field[]][] = [
   ['Specifications', ['material', 'diameter', 'lugWidth']],
   ['Ownership', ['acquired', 'priceCents', 'seller', 'serial', 'condition', 'box', 'papers']],
+  ['Sale', saleFields],
   ['Notes', ['notes']],
 ]
 
 function display(watch: Watch, field: Field) {
-  if (field === 'priceCents' && watch.priceCents !== null) return euroAmount(watch.priceCents) + ' €'
+  if (field === 'priceCents' || field === 'salePriceCents') {
+    const cents = watch[field]
+    return cents === null ? '' : euroAmount(cents) + ' €'
+  }
   if (field === 'diameter' || field === 'lugWidth') return watch[field] + ' mm'
   return watch[field]
 }
@@ -117,6 +123,7 @@ function formValues(input: WatchInput) {
   return {
     ...input,
     priceCents: input.priceCents === null ? '' : euroAmount(input.priceCents),
+    salePriceCents: input.salePriceCents === null ? '' : euroAmount(input.salePriceCents),
     diameter: input.diameter?.toString() ?? '',
     lugWidth: input.lugWidth?.toString() ?? '',
   }
@@ -126,6 +133,7 @@ type EditorProps = {
   suggestions: Suggestions
   original?: Watch
   section: Section
+  archiving: boolean
   busy: boolean
   error: string
   conflict: boolean
@@ -144,6 +152,7 @@ function saveKey() {
 export function Editor({
   original,
   section,
+  archiving,
   suggestions,
   busy,
   error,
@@ -153,6 +162,14 @@ export function Editor({
   cancel,
 }: EditorProps) {
   const initial = formValues(original ?? blankWatch(section))
+  const moving = archiving && section !== 'archive'
+  const title = archiving
+    ? moving
+      ? 'Archive watch'
+      : 'Edit sale'
+    : original
+      ? 'Edit watch'
+      : 'Add watch'
   const [token] = useState(() => (original ? undefined : saveKey()))
   const [values, set] = useState(initial)
   const [files, queue] = useState<File[]>([])
@@ -162,9 +179,9 @@ export function Editor({
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
-    el.querySelector<HTMLInputElement>('input[name=brand]')?.focus()
+    el.querySelector<HTMLInputElement>(archiving ? 'input[name=sold]' : 'input[name=brand]')?.focus()
     return () => el.close()
-  }, [])
+  }, [archiving])
   const changed = files.length > 0 || fieldKeys.some((key) => values[key] !== initial[key])
   useLayoutEffect(() => {
     setDirty(changed)
@@ -208,7 +225,7 @@ export function Editor({
         />
       )
     if (k === 'notes') return <textarea {...props} rows={4} maxLength={limits.longText} />
-    if (k === 'priceCents') {
+    if (k === 'priceCents' || k === 'salePriceCents') {
       return (
         <span className="price-input">
           <input
@@ -251,7 +268,16 @@ export function Editor({
         />
       )
     }
-    return <input {...props} type={k === 'acquired' ? 'date' : 'text'} maxLength={limits.shortText} />
+    if (k === 'sold')
+      return <input {...props} type="date" min={values.acquired || undefined} max={today()} />
+    if (k === 'acquired') return <input {...props} type="date" />
+    return (
+      <input
+        {...props}
+        maxLength={limits.shortText}
+        placeholder={k === 'soldVia' ? 'Platform, shop or place' : undefined}
+      />
+    )
   }
 
   function input(k: Field) {
@@ -267,13 +293,31 @@ export function Editor({
       )
     }
     return (
-      <label key={k} className={k === 'notes' ? 'span' : ''}>
+      <label key={k} className={k === 'notes' || k === 'soldVia' ? 'span' : ''}>
         {fields[k]}
         {k === 'model' && ' *'}
         {control(k)}
       </label>
     )
   }
+  const sale = (
+    <>
+      <p className="sale-hint">Leave any unknown sale details blank.</p>
+      <div className="inputs">
+        {saleFields.map(input)}
+        {values.sold && values.sold < values.acquired && (
+          <p className="span" role="alert">
+            Sale date cannot be before purchase date.
+          </p>
+        )}
+        {values.sold > today() && (
+          <p className="span" role="alert">
+            Sale date cannot be in the future.
+          </p>
+        )}
+      </div>
+    </>
+  )
   const form = (
     <form
       className="editor"
@@ -287,7 +331,9 @@ export function Editor({
         save(
           {
             ...values,
+            status: archiving ? 'archive' : section,
             priceCents: euroCents(values.priceCents),
+            salePriceCents: euroCents(values.salePriceCents),
             diameter: values.diameter ? Number(values.diameter) : null,
             lugWidth: values.lugWidth ? Number(values.lugWidth) : null,
           },
@@ -296,46 +342,61 @@ export function Editor({
         )
       }}
     >
-      <h1 id="editor-title">{original ? 'Edit watch' : 'Add watch'}</h1>
+      <h1 id="editor-title">{title}</h1>
       <fieldset disabled={busy}>
-        <div className="inputs">
-          {input('brand')}
-          {input('model')}
-          {input('reference')}
-          {input('year')}
-        </div>
-        <div className="choose-photos">
-          <PhotoPicker count={count} warn={warn} choose={(added) => queue([...files, ...added])} />
-          <span>
-            {count
-              ? `${count} of ${limits.photos} photos`
-              : `JPEG, PNG or WebP · ${limits.photoSize} each`}
-          </span>
-        </div>
-        {warning && <p role="alert">{warning}</p>}
-        {files.length > 0 && (
-          <div className="previews">
-            {files.map((f, i) => (
-              <Preview
-                key={i}
-                file={f}
-                remove={() => {
-                  warn('')
-                  queue(files.filter((_, n) => n !== i))
-                }}
-              />
-            ))}
-          </div>
+        {archiving ? (
+          <>
+            <p className="sale-watch">
+              {values.brand} {values.model}
+              {values.acquired && <span>Purchased {values.acquired}</span>}
+            </p>
+            {sale}
+          </>
+        ) : (
+          <>
+            <div className="inputs">
+              {input('brand')}
+              {input('model')}
+              {input('reference')}
+              {input('year')}
+            </div>
+            <div className="choose-photos">
+              <PhotoPicker count={count} warn={warn} choose={(added) => queue([...files, ...added])} />
+              <span>
+                {count
+                  ? `${count} of ${limits.photos} photos`
+                  : `JPEG, PNG or WebP · ${limits.photoSize} each`}
+              </span>
+            </div>
+            {warning && <p role="alert">{warning}</p>}
+            {files.length > 0 && (
+              <div className="previews">
+                {files.map((f, i) => (
+                  <Preview
+                    key={i}
+                    file={f}
+                    remove={() => {
+                      warn('')
+                      queue(files.filter((_, n) => n !== i))
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            {groups.map(([group, keys]) => {
+              if (keys === saleFields && section !== 'archive') return null
+              return (
+                <details key={group} open={keys === saleFields || undefined}>
+                  <summary>
+                    {group}
+                    <ChevronDown />
+                  </summary>
+                  {keys === saleFields ? sale : <div className="inputs">{keys.map(input)}</div>}
+                </details>
+              )
+            })}
+          </>
         )}
-        {groups.map(([group, keys]) => (
-          <details key={group}>
-            <summary>
-              {group}
-              <ChevronDown />
-            </summary>
-            <div className="inputs">{keys.map(input)}</div>
-          </details>
-        ))}
       </fieldset>
       <footer>
         {error && <p role="alert">{error}</p>}
@@ -343,7 +404,7 @@ export function Editor({
           Cancel
         </button>
         <button className="primary" type="submit" disabled={busy || conflict}>
-          {busy ? 'Saving…' : original ? 'Save changes' : 'Save watch'}
+          {busy ? 'Saving…' : moving ? 'Archive watch' : original ? 'Save changes' : 'Save watch'}
         </button>
       </footer>
     </form>

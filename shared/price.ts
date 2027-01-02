@@ -10,6 +10,13 @@ export function euroCents(text: string): number | null {
 
 const wholeEuros = new Intl.NumberFormat('de-DE')
 
-export function euroAmount(cents: number) {
-  return wholeEuros.format(Math.floor(cents / 100)) + ',' + String(cents % 100).padStart(2, '0')
+export function euroAmount(cents: number | bigint) {
+  const value = BigInt(cents)
+  const amount = value < 0n ? -value : value
+  return (
+    (value < 0n ? '−' : '') +
+    wholeEuros.format(amount / 100n) +
+    ',' +
+    String(amount % 100n).padStart(2, '0')
+  )
 }

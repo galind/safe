@@ -31,7 +31,7 @@ const sample = {
 }
 
 async function newWatch(page: Page, url: string, model = 'Automatic') {
-  await page.goto(url)
+  await page.goto(url + '/collection')
   await page.getByRole('button', { name: 'Add watch' }).click()
   await page.getByLabel('Brand *').fill('Example')
   await page.getByLabel('Model *').fill(model)
@@ -43,7 +43,7 @@ test('Back and Forward restore sections, the search and the selected drawer', as
       data: { brand: 'Example', model, status: 'wishlist' },
     })
   }
-  await page.goto(url)
+  await page.goto(url + '/collection')
   await expect(page).toHaveURL(url + '/collection')
   const wishlist = page.getByRole('link', { name: 'Wishlist 2' })
   await expect(wishlist).toHaveAttribute('href', '/wishlist')
@@ -97,6 +97,7 @@ test('a direct watch link follows moves and handles a deleted record', async ({ 
   const watch = url + '/watches/' + id
   await page.goto(watch)
   await page.getByRole('combobox', { name: 'Section' }).selectOption('archive')
+  await page.getByRole('button', { name: 'Archive watch' }).click()
   await expect(page.getByRole('link', { name: 'Back to Archive' })).toBeVisible()
   await expect(page).toHaveURL(watch)
   await page.reload()
@@ -172,7 +173,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(url)
+  await page.goto(url + '/collection')
   await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
   await page.screenshot({ scale: 'css', path: info.outputPath('empty.png') })
   await button('Add watch').click()
@@ -232,6 +233,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(page.getByRole('heading', { name: 'Série 2' })).toBeVisible()
   const section = page.getByRole('combobox', { name: 'Section' })
   await section.selectOption('archive')
+  await page.getByRole('button', { name: 'Archive watch' }).click()
   await expect(page.getByRole('link', { name: 'Archive 1' })).toHaveAttribute('aria-current', 'location')
   await section.selectOption('wishlist')
   await expect(page.getByRole('link', { name: 'Wishlist 1' })).toHaveAttribute(
@@ -390,7 +392,7 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
       expect(photo.ok()).toBeTruthy()
     }
   }
-  await page.goto(url)
+  await page.goto(url + '/collection')
   await expect(page.locator('.card')).toHaveCount(4)
   await expect(page.locator('.brand')).toHaveCSS('font-family', /Georgia/)
   await expect(page.locator('.card strong').first()).toHaveCSS('font-family', /Georgia/)
@@ -678,4 +680,292 @@ test('a price can be corrected, set to zero, edited and cleared', async ({ page,
   await expect(edit).toBeVisible()
   const [watch] = await (await page.request.get(url + '/api/watches')).json()
   expect(watch.priceCents).toBeNull()
+})
+
+test('archiving requires a save, validates dates and clears the sale only after confirmation', async ({
+  page,
+  url,
+}, info) => {
+  const { id } = await (
+    await page.request.post(url + '/api/watches', {
+      data: {
+        brand: 'Example',
+        model: 'Automatic',
+        seller: 'First shop',
+        priceCents: 159029,
+        acquired: '2021-06-10',
+      },
+    })
+  ).json()
+  const path = url + '/watches/' + id
+  await page.goto(path)
+  const section = page.getByRole('combobox', { name: 'Section' })
+  const sale = page.getByRole('dialog', { name: 'Archive watch' })
+  const date = sale.getByLabel('Sale date')
+  const archive = sale.getByRole('button', { name: 'Archive watch' })
+  await section.selectOption('archive')
+  await expect(page).toHaveURL(path + '/archive')
+  await sale.getByRole('button', { name: 'Cancel' }).click()
+  await expect(section).toHaveValue('collection')
+  await section.selectOption('archive')
+  await date.fill('2020-06-10')
+  await archive.click()
+  await expect(sale.getByRole('alert')).toContainText('before purchase')
+  page.once('dialog', (d) => d.dismiss())
+  await page.goBack()
+  await expect(page).toHaveURL(path + '/archive')
+  await expect(date).toHaveValue('2020-06-10')
+  page.once('dialog', (d) => d.accept())
+  await page.keyboard.press('Escape')
+  await expect(section).toHaveValue('collection')
+  const list = async () => (await page.request.get(url + '/api/watches')).json()
+  expect((await list())[0]).toMatchObject({ revision: 1, status: 'collection', sold: '' })
+  await section.selectOption('archive')
+  await expect(date).toHaveValue('')
+  await date.fill('2023-02-28')
+  await sale.getByLabel('Sale price').fill('1.720,08')
+  await sale.getByLabel('Sold via').fill('Watch fair')
+  await page.screenshot({ path: info.outputPath('archive.png'), scale: 'css' })
+  await archive.click()
+  await expect(page).toHaveURL(path)
+  await expect(section).toHaveValue('archive')
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await expect(page.locator('.metrics')).toContainText('Owned now0')
+  await expect(page.locator('.metrics')).toContainText('Collection cost0,00 €')
+  await expect(page.locator('.metrics')).toContainText('Total paid1.590,29 €')
+  await expect(page.locator('.finances')).toContainText('−129,79 €')
+  await expect(page.locator('.finances')).toContainText('+129,79 €')
+  await expect(page.getByRole('slider', { name: 'Ownership period' })).toHaveAttribute(
+    'aria-valuetext',
+    '2023, 0 owned, 0 bought, 1 sold',
+  )
+  await page.goBack()
+  await expect(page).toHaveURL(path)
+  await page.reload()
+  await expect(page.getByText('First shop')).toBeVisible()
+  await expect(page.getByText('Watch fair')).toBeVisible()
+  await expect(page.getByText('1.720,08 €')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(page.getByLabel('Sale date')).toHaveValue('2023-02-28')
+  await page.getByLabel('Sale price').fill('0')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('0,00 €')).toBeVisible()
+  page.once('dialog', (d) => d.dismiss())
+  await section.selectOption('collection')
+  await expect(section).toHaveValue('archive')
+  expect((await list())[0]).toMatchObject({
+    revision: 3,
+    salePriceCents: 0,
+    sold: '2023-02-28',
+    soldVia: 'Watch fair',
+  })
+  page.once('dialog', (d) => d.accept())
+  await section.selectOption('collection')
+  await expect(section).toHaveValue('collection')
+  await expect(page.getByText('Watch fair')).toHaveCount(0)
+  expect((await list())[0]).toMatchObject({
+    revision: 4,
+    salePriceCents: null,
+    sold: '',
+    soldVia: '',
+    seller: 'First shop',
+    priceCents: 159029,
+  })
+})
+
+test('direct Archive entry and a conflicting sale edit keep the newer sale', async ({ page, url }) => {
+  await page.goto(url + '/archive/new')
+  await page.getByLabel('Brand *').fill('Example')
+  await page.getByLabel('Model *').fill('Field')
+  await page.getByLabel('Sale date').fill('2024-02-12')
+  await page.getByLabel('Sale price').fill('0,29')
+  await page.getByLabel('Sold via').fill('Auction')
+  await page.getByRole('button', { name: 'Save watch' }).click()
+  await expect(page.getByText('0,29 €')).toBeVisible()
+  const [stored] = await (await page.request.get(url + '/api/watches')).json()
+  expect(stored).toMatchObject({
+    status: 'archive',
+    sold: '2024-02-12',
+    salePriceCents: 29,
+    soldVia: 'Auction',
+    seller: '',
+  })
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Sale price').clear()
+  const update = await page.request.put(url + '/api/watches/' + stored.id, {
+    data: { ...stored, salePriceCents: 201 },
+  })
+  expect(update.ok()).toBe(true)
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('alert')).toContainText('changed elsewhere')
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('link', { name: /Example Field/ }).click()
+  await expect(page.getByText('2,01 €')).toBeVisible()
+})
+
+test('Home shows only owned history and finances, with interactive periods and private prices', async ({
+  page,
+  url,
+}, info) => {
+  await page.clock.setFixedTime(new Date('2026-10-12T12:00:00Z'))
+  const add = async (data: object) => {
+    const response = await page.request.post(url + '/api/watches', {
+      data: { brand: 'Example', model: 'Field', ...data },
+    })
+    expect(response.ok()).toBe(true)
+    return response.json()
+  }
+  await add({ status: 'wishlist', model: 'Wish', priceCents: 987654321, acquired: '2010-03-24' })
+  await page.goto(url)
+  await expect(page).toHaveTitle('Home · Safe')
+  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add watch' }).click()
+  await expect(page).toHaveURL(url + '/collection/new')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page).toHaveURL(url + '/')
+
+  const current = await add({
+    brand: 'Arden',
+    model: 'Classique',
+    year: '1964',
+    priceCents: 180029,
+    acquired: '2019-03-17',
+  })
+  const photo = await page.request.post(url + '/api/watches/' + current.id + '/photos', {
+    headers: { 'Content-Type': 'image/webp', 'If-Match': '1' },
+    data: sample.buffer,
+  })
+  expect(photo.ok()).toBe(true)
+  const past = await add({
+    status: 'archive',
+    brand: 'North',
+    model: 'Sector',
+    year: '1938',
+    priceCents: 77500,
+    acquired: '2020-05-04',
+    sold: '2024-06-05',
+    salePriceCents: 62501,
+  })
+  await add({ brand: 'Meridian', model: 'GMT', year: '1998', priceCents: 95000, acquired: '2021-08-16' })
+  await add({ brand: 'Meridian', model: 'Pilot', year: '2005', priceCents: 0, acquired: '2022-01-21' })
+  await add({ brand: 'North', model: 'Diver', year: '1977', priceCents: 220000, acquired: '2022-10-28' })
+  await add({
+    brand: 'Arden',
+    model: 'Chronograph',
+    year: '1980',
+    priceCents: 385050,
+    acquired: '2023-02-14',
+  })
+  await add({
+    status: 'archive',
+    brand: 'Arden',
+    model: 'Moon',
+    priceCents: 35100,
+    acquired: '2023-05-11',
+    sold: '2024-09-11',
+    salePriceCents: 36000,
+  })
+  await add({ year: '2020', priceCents: 130000, acquired: '2025-03-16' })
+  await add({
+    brand: 'Lumière',
+    model: 'Régulateur',
+    year: '1985',
+    priceCents: 112500,
+    acquired: '2026-06-04',
+  })
+  const photos: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/api/photos/')) photos.push(req.url())
+  })
+  await page.reload()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: 'Collection overview' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(main.locator('img, .placeholder, .photo')).toHaveCount(0)
+  expect(photos).toEqual([])
+  const metrics = main.locator('.metrics')
+  await expect(metrics).toContainText('Owned now7')
+  await expect(metrics).toContainText('Average watch age36.1')
+  await expect(metrics).toContainText('Collection cost11.225,79 €')
+  await expect(metrics).toContainText('Total paid12.351,79 €')
+  const finances = main.getByRole('region', { name: 'Lifetime finances' })
+  await expect(finances).toContainText('985,01 €')
+  await expect(finances).toContainText('11.366,78 €')
+  await expect(finances).toContainText('−140,99 €')
+  await expect(main).not.toContainText('Wish')
+  const range = main.getByLabel('Chart range')
+  const line = main.getByRole('slider', { name: 'Ownership period' })
+  const cash = main.getByRole('slider', { name: 'Cash flow period' })
+  await expect(range.getByRole('option')).toHaveCount(9)
+  await expect(line).toHaveAttribute('aria-valuetext', '2026, 7 owned, 1 bought, 0 sold')
+  await page.screenshot({ path: info.outputPath('home.png'), scale: 'css', fullPage: true })
+  const position = { x: 10, y: 30 }
+  if (info.project.name === 'phone') await line.tap({ position })
+  else await line.click({ position })
+  await expect(line).toHaveAttribute('aria-valuetext', '2019, 1 owned, 1 bought, 0 sold')
+  await line.press('End')
+  await line.press('ArrowLeft')
+  await line.press('ArrowLeft')
+  await expect(line).toHaveAttribute('aria-valuetext', '2024, 5 owned, 0 bought, 2 sold')
+  await expect(cash).toHaveAttribute('aria-valuetext', /2024, purchases 0,00 €, sales 985,01 €/)
+  await expect(main.getByRole('definition').filter({ hasText: '-2' })).toBeVisible()
+  await range.selectOption('2024')
+  await expect(line).toHaveAttribute('aria-valuetext', 'Sep 2024, 5 owned, 0 bought, 1 sold')
+  await cash.press('ArrowLeft')
+  await main.getByRole('button', { name: 'Previous period' }).click()
+  await line.press('ArrowLeft')
+  await expect(line).toHaveAttribute('aria-valuetext', 'Jun 2024, 6 owned, 0 bought, 1 sold')
+  await expect(main.locator('.activity')).toContainText('625,01 €')
+  await main.getByRole('button', { name: 'Hide prices' }).click()
+  await expect(main).not.toContainText(/€|paid|cost|cash|finance|price[s]? known|proceeds|gain/i)
+  await expect(cash).toHaveCount(0)
+  const link = main.getByRole('link', { name: /North Sector/ })
+  await link.click()
+  await expect(page).toHaveURL(url + '/watches/' + past.id)
+  await page.getByRole('link', { name: 'Back to Home' }).click()
+  await expect(range).toHaveValue('2024')
+  await expect(main.getByRole('button', { name: 'Show prices' })).toBeVisible()
+  await expect(link).toBeFocused()
+  await page.reload()
+  await expect(main.getByRole('button', { name: 'Show prices' })).toBeVisible()
+  await main.getByRole('button', { name: 'Show prices' }).click()
+  await expect(finances).toBeVisible()
+  await page.getByRole('link', { name: 'Collection 7' }).click()
+  await expect(page.locator('.card')).toHaveCount(7)
+  await expect(page.locator('.card img')).toHaveCount(1)
+  await page.goBack()
+  await expect(page).toHaveURL(url + '/')
+  await expect(finances).toBeVisible()
+})
+
+test('incomplete history never fabricates ownership, including an archive-only catalogue', async ({
+  page,
+  url,
+}, info) => {
+  const create = (details: object) =>
+    page.request.post(url + '/api/watches', { data: { brand: 'A', model: 'M', ...details } })
+  await create({ status: 'archive', sold: '2024-05-22', salePriceCents: 0 })
+  await create({ status: 'archive', priceCents: 129 })
+  await page.goto(url + '/index.html')
+  await expect(page).toHaveURL(url + '/')
+  await expect(page.getByText('Owned now').locator('..')).toContainText('0')
+  await expect(page.getByText(/Add purchase dates to plot/)).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Ownership period' })).toHaveCount(0)
+  await expect(page.getByRole('slider', { name: 'Cash flow period' })).toHaveAttribute(
+    'aria-valuetext',
+    /sales 0,00 €/,
+  )
+  await expect(page.locator('.finances')).toContainText('0 of 2 archived with both prices')
+  await create({ acquired: '2021-05-23', year: 'c. 1950', priceCents: Number.MAX_SAFE_INTEGER })
+  await create({ year: '1980' })
+  await page.reload()
+  await expect(page.locator('.history')).toContainText('1 of 4 watches')
+  await expect(page.locator('.metrics')).toContainText('1 of 2 years known')
+  await page.setViewportSize({ width: 320, height: 680 })
+  await page.screenshot({ path: info.outputPath('partial.png'), scale: 'css', fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })

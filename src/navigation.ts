@@ -5,12 +5,13 @@ type Entry = {
   index: number
   from: string | null
   query: string | null
+  focusId?: string
 }
 
 function readLocation() {
   const path = location.pathname.replace(/\/$/, '')
   const state: Entry = { index: 0, from: null, query: null, ...history.state }
-  return { path: !path || path === '/index.html' ? '/collection' : path, state }
+  return { path: !path || path === '/index.html' ? '/' : path, state }
 }
 
 export function useNavigation(busy: boolean, leave: () => void) {
@@ -62,7 +63,12 @@ export function useNavigation(busy: boolean, leave: () => void) {
     }
   }, [])
 
-  function go(to: string, mode: 'push' | 'replace' | 'back' = 'push', query: string | null = null) {
+  function go(
+    to: string,
+    mode: 'push' | 'replace' | 'back' = 'push',
+    query: string | null = null,
+    focusId?: string,
+  ) {
     leave()
     // Back links also work on a fresh tab, or when the watch has moved sections.
     if (mode === 'back' && state.from === to) {
@@ -71,7 +77,9 @@ export function useNavigation(busy: boolean, leave: () => void) {
       return
     }
     const push = mode === 'push' && path !== to
-    const next: Entry = push ? { index: state.index + 1, from: path, query } : { ...state, query }
+    const next: Entry = push
+      ? { index: state.index + 1, from: path, query, focusId }
+      : { ...state, query }
     filters.current.delete(next.index)
     if (push) {
       saveFilter()
@@ -87,7 +95,7 @@ export function useNavigation(busy: boolean, leave: () => void) {
       onClick(event: MouseEvent<HTMLAnchorElement>) {
         if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
         event.preventDefault()
-        if (!busy) go(href, mode)
+        if (!busy) go(href, mode, null, event.currentTarget.id)
       },
     }
   }

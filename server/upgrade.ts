@@ -28,7 +28,8 @@ function oldPrice(text: string) {
 export function upgradeWatch(old: Record<string, string> & { status: Section }) {
   const watch = blankWatch(old.status)
   for (const key of fieldKeys) {
-    if (key !== 'priceCents' && key !== 'diameter' && key !== 'lugWidth') watch[key] = old[key] ?? ''
+    if (key !== 'priceCents' && key !== 'salePriceCents' && key !== 'diameter' && key !== 'lugWidth')
+      watch[key] = old[key] ?? ''
   }
   const notes = [watch.notes]
   function measurement(value: string, label: string) {

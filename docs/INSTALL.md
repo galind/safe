@@ -57,6 +57,12 @@ Check watch details and photos at [the restored copy](http://127.0.0.1:3081) bef
 
 To upgrade, load the replacement image and run `docker compose up -d --force-recreate --wait` from the same directory with the same project name. Preserve your `.env` and your previous backup.
 
+### Upgrading to Home and sale tracking
+
+The root address now opens Home. Bookmark `/collection` to open the gallery directly. Home shows financial figures by default. **Hide prices** changes only the dashboard in the current tab.
+
+Existing Archive records count as previously owned. Their sale fields start empty. Open **Edit → Sale** to add any known details. Safe keeps existing purchase prices, sellers, photo links and record revisions. Reload any tabs left open during the upgrade before editing.
+
 ### Upgrading from the free-text price field
 
 On first start, Safe converts recognizable prices marked `EUR` or `€` to integer cents. For example, `9.500 EUR` becomes `9.500,00 €`. If the currency is missing, the price is in another currency or the amount is unclear, Safe leaves the euro price blank and keeps the original text in **Notes** under “Original purchase price”.

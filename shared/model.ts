@@ -28,6 +28,9 @@ export const fields = {
   acquired: 'Purchase date',
   priceCents: 'Purchase price',
   seller: 'Seller',
+  sold: 'Sale date',
+  salePriceCents: 'Sale price',
+  soldVia: 'Sold via',
   condition: 'Condition at purchase',
   serial: 'Serial number',
   box: 'Box',
@@ -36,9 +39,16 @@ export const fields = {
 } as const
 export type Field = keyof typeof fields
 export const fieldKeys = Object.keys(fields) as Field[]
-type NumericField = 'priceCents' | 'diameter' | 'lugWidth'
+type NumericField = 'priceCents' | 'salePriceCents' | 'diameter' | 'lugWidth'
 export type WatchInput = Record<Exclude<Field, NumericField>, string> &
   Record<NumericField, number | null> & { status: Section }
+
+export type Sale = Pick<WatchInput, 'sold' | 'salePriceCents' | 'soldVia'>
+export const emptySale: Sale = { sold: '', salePriceCents: null, soldVia: '' }
+export function hasSale(watch: Sale) {
+  return !!watch.sold || watch.salePriceCents !== null || !!watch.soldVia
+}
+
 export function blankWatch(status: Section = 'collection'): WatchInput {
   return {
     brand: '',
@@ -51,6 +61,7 @@ export function blankWatch(status: Section = 'collection'): WatchInput {
     acquired: '',
     priceCents: null,
     seller: '',
+    ...emptySale,
     condition: '',
     serial: '',
     box: '',
