@@ -96,6 +96,22 @@ async function fixture(t: TestContext, appOrigin = '') {
   }
 }
 
+test('catalogue routes leave missing assets, unknown paths and API errors alone', async (t) => {
+  const { origin, request } = await fixture(t)
+  for (const path of [
+    '/unknown',
+    '/assets/missing.js',
+    '/watches/unknown/missing.css',
+    '/archive/other',
+  ]) {
+    const response = await fetch(origin + path)
+    assert.equal(response.status, 404)
+    assert.equal(await response.text(), '')
+  }
+  assert.equal((await fetch(origin + '/collection', { method: 'POST' })).status, 404)
+  await failure(request('/collection'), 404)
+})
+
 test('creates complete records, edits sections, lists newest first and deletes', async (t) => {
   const { request, create, list } = await fixture(t)
   const health = await request('/health')

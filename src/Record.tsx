@@ -137,8 +137,16 @@ type EditorProps = {
   busy: boolean
   error: string
   conflict: boolean
-  save: (values: WatchInput, files: File[]) => void
+  setDirty: (dirty: boolean) => void
+  save: (values: WatchInput, files: File[], token?: string) => void
   cancel: () => void
+}
+
+// Keep one save key for the lifetime of a new watch form, including any retries.
+function saveKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
 }
 
 export function Editor({
@@ -148,10 +156,12 @@ export function Editor({
   busy,
   error,
   conflict,
+  setDirty,
   save,
   cancel,
 }: EditorProps) {
   const initial = formValues(original ?? blankWatch(section))
+  const [token] = useState(() => (original ? undefined : saveKey()))
   const [values, set] = useState(initial)
   const [files, queue] = useState<File[]>([])
   const [warning, warn] = useState('')
@@ -163,11 +173,11 @@ export function Editor({
     el.querySelector<HTMLInputElement>('input[name=brand]')?.focus()
     return () => el.close()
   }, [])
-  function close() {
-    if (busy) return
-    const changed = files.length > 0 || fieldKeys.some((key) => values[key] !== initial[key])
-    if (!changed || window.confirm('Discard your changes?')) cancel()
-  }
+  const changed = files.length > 0 || fieldKeys.some((key) => values[key] !== initial[key])
+  useLayoutEffect(() => {
+    setDirty(changed)
+    return () => setDirty(false)
+  }, [changed, setDirty])
 
   function change(key: Field, value: string) {
     set((current) => ({ ...current, [key]: value }))
@@ -290,6 +300,7 @@ export function Editor({
             lugWidth: values.lugWidth ? Number(values.lugWidth) : null,
           },
           files,
+          token,
         )
       }}
     >
@@ -336,7 +347,7 @@ export function Editor({
       </fieldset>
       <footer>
         {error && <p role="alert">{error}</p>}
-        <button className="plain" type="button" onClick={close} disabled={busy}>
+        <button className="plain" type="button" onClick={cancel} disabled={busy}>
           Cancel
         </button>
         <button className="primary" type="submit" disabled={busy || conflict}>
@@ -352,18 +363,18 @@ export function Editor({
       className="panel"
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        cancel()
       }}
       onClick={(e) => {
         if (e.target !== e.currentTarget) return
         const r = e.currentTarget.getBoundingClientRect()
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-          close()
+          cancel()
       }}
     >
       <button
         className="icon close"
-        onClick={close}
+        onClick={cancel}
         aria-label={original ? 'Back to watch' : 'Close'}
         disabled={busy}
       >

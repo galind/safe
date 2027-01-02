@@ -37,6 +37,134 @@ async function newWatch(page: Page, url: string, model = 'Automatic') {
   await page.getByLabel('Model *').fill(model)
 }
 
+test('Back and Forward restore sections, the search and the selected drawer', async ({ page, url }) => {
+  for (const model of ['Field GMT', 'Automatic']) {
+    await page.request.post(url + '/api/watches', {
+      data: { brand: 'Example', model, status: 'wishlist' },
+    })
+  }
+  await page.goto(url)
+  await expect(page).toHaveURL(url + '/collection')
+  const wishlist = page.getByRole('link', { name: 'Wishlist 2' })
+  await expect(wishlist).toHaveAttribute('href', '/wishlist')
+  await wishlist.click()
+  await expect(page).toHaveURL(url + '/wishlist')
+  await expect(wishlist).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('/')
+  const search = page.getByRole('textbox', { name: 'Search wishlist' })
+  // A history write per character would prevent further navigation in WebKit.
+  await search.pressSequentially('a'.repeat(110))
+  await expect(search).toHaveValue('a'.repeat(110))
+  await search.fill('GMT')
+  await expect(page).toHaveURL(url + '/wishlist')
+  await expect(page.locator('.card')).toHaveCount(1)
+  const card = page.getByRole('link', { name: /Field GMT/ })
+  const href = await card.getAttribute('href')
+  expect(href).toMatch(/^\/watches\/[\da-f-]+$/)
+  await card.click()
+  await expect(page).toHaveURL(url + href)
+  await expect(page).toHaveTitle('Example Field GMT · Safe')
+  await page.goBack()
+  await expect(search).toHaveValue('GMT')
+  await expect(card).toBeFocused()
+  await page.goBack()
+  await expect(page).toHaveURL(url + '/collection')
+  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await page.goForward()
+  await expect(search).toHaveValue('GMT')
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Back to Wishlist' })).toHaveAttribute('href', '/wishlist')
+  await page.getByRole('link', { name: 'Back to Wishlist' }).click()
+  await expect(search).toHaveValue('GMT')
+  await search.fill('Automatic')
+  await page.goBack()
+  await expect(page).toHaveURL(url + '/collection')
+  await page.goForward()
+  await expect(search).toHaveValue('Automatic')
+  await page.reload()
+  await expect(search).toHaveValue('Automatic')
+  await expect(page.locator('.card')).toHaveCount(1)
+})
+
+test('a direct watch link follows moves and handles a deleted record', async ({ page, url }) => {
+  const { id } = await (
+    await page.request.post(url + '/api/watches', {
+      data: { brand: 'Example', model: 'Automatic', status: 'wishlist' },
+    })
+  ).json()
+  const watch = url + '/watches/' + id
+  await page.goto(watch)
+  await page.getByRole('combobox', { name: 'Section' }).selectOption('archive')
+  await expect(page.getByRole('link', { name: 'Back to Archive' })).toBeVisible()
+  await expect(page).toHaveURL(watch)
+  await page.reload()
+  await page.getByRole('link', { name: 'Back to Archive' }).click()
+  await expect(page).toHaveURL(url + '/archive')
+  await page.getByRole('link', { name: /Automatic/ }).click()
+  await expect(page).toHaveURL(watch)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Delete watch' }).click()
+  await expect(page).toHaveURL(url + '/archive')
+  await page.goto(watch + '/edit')
+  await expect(page.getByRole('heading', { name: 'Watch not found' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Go to Collection' }).click()
+  await expect(page).toHaveURL(url + '/collection')
+})
+
+test('editor paths support reload, discard protection and returning to the saved record', async ({
+  page,
+  url,
+}) => {
+  await page.goto(url + '/archive/new')
+  await page.getByLabel('Brand *').fill('Example')
+  await page.getByLabel('Model *').fill('Automatic')
+  await page.getByRole('button', { name: 'Save watch' }).click()
+  await expect(page.getByRole('link', { name: 'Back to Archive' })).toBeVisible()
+  const watch = page.url()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(page).toHaveURL(watch + '/edit')
+  await page.reload()
+  const model = page.getByLabel('Model *')
+  await expect(model).toHaveValue('Automatic')
+  await model.fill('Hand wound')
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await page.goBack()
+  await expect(page).toHaveURL(watch + '/edit')
+  await expect(model).toHaveValue('Hand wound')
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.goBack()
+  await expect(page).toHaveURL(watch)
+  await expect(page.getByRole('heading', { name: 'Automatic' })).toBeVisible()
+  await page.goForward()
+  await expect(model).toHaveValue('Automatic')
+  await model.fill('Updated')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page).toHaveURL(watch)
+  await expect(page.getByRole('heading', { name: 'Updated' })).toBeVisible()
+})
+
+test('Back during a save keeps the editor in place until the watch opens', async ({ page, url }) => {
+  await newWatch(page, url)
+  const save = Promise.withResolvers<void>()
+  await page.route('**/api/watches', async (route) => {
+    await save.promise
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'Save watch' }).click()
+  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  await page.goBack()
+  await expect(page).toHaveURL(url + '/collection/new')
+  await expect(page.getByLabel('Model *')).toHaveValue('Automatic')
+  save.resolve()
+  await expect(page.getByRole('heading', { name: 'Automatic' })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(url + '/collection')
+  await expect(page.locator('.card')).toHaveCount(1)
+})
+
 test('save photos, change the cover, edit, move through all sections and delete', async ({
   page,
   url,
@@ -77,9 +205,22 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(page.getByText('1.850,00 €')).toBeVisible()
   await expect(page.getByText('Family watch')).toBeVisible()
   await page.screenshot({ scale: 'css', path: info.outputPath('details.png') })
+  const detail = page.url()
+  const [{ photos }] = await (await page.request.get(url + '/api/watches')).json()
   await button('View full photo').click()
+  await expect(page).toHaveURL(detail + '/photos/' + photos[0])
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(detail + '/photos/' + photos[1])
+  await page.goBack()
+  await expect(page).toHaveURL(detail)
+  await expect(button('Photo 2')).toHaveAttribute('aria-pressed', 'true')
+  await page.goForward()
+  await page.reload()
+  const viewer = page.getByRole('dialog', { name: 'Full photo' })
+  await expect(viewer.getByRole('img')).toHaveAttribute('src', '/api/photos/' + photos[1])
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Full photo' })).not.toBeVisible()
+  await expect(viewer).not.toBeVisible()
+  await expect(page).toHaveURL(detail)
   await expect(button('Edit')).toBeVisible()
   await button('Photo 2').click()
   await button('Set as cover').click()
@@ -91,15 +232,18 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(page.getByRole('heading', { name: 'Série 2' })).toBeVisible()
   const section = page.getByRole('combobox', { name: 'Section' })
   await section.selectOption('archive')
-  await expect(page.getByRole('button', { name: 'Archive 1' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('link', { name: 'Archive 1' })).toHaveAttribute('aria-current', 'location')
   await section.selectOption('wishlist')
-  await expect(page.getByRole('button', { name: 'Wishlist 1' })).toHaveAttribute('aria-pressed', 'true')
-  await section.selectOption('collection')
-  await expect(page.getByRole('button', { name: 'Collection 1' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await expect(page.getByRole('link', { name: 'Wishlist 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
   )
-  await button('Back to Collection').click()
+  await section.selectOption('collection')
+  await expect(page.getByRole('link', { name: 'Collection 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
+  await page.getByRole('link', { name: 'Back to Collection' }).click()
   await page.reload()
   const card = page.locator('.card')
   await expect(card).toContainText('Série 2')
@@ -150,7 +294,7 @@ test('add the first photo from the empty gallery and remove it again', async ({ 
   await page.getByRole('button', { name: 'Remove photo' }).click()
   await expect(stage.getByRole('button', { name: 'Add photos' })).toBeEnabled()
   await expect(add).toHaveCount(1)
-  await page.getByRole('button', { name: 'Back to Collection' }).click()
+  await page.getByRole('link', { name: 'Back to Collection' }).click()
   await expect(page.locator('.card svg.placeholder')).toBeVisible()
   await expect(page.locator('.card img')).toHaveCount(0)
 })
@@ -197,7 +341,6 @@ test('a lost upload reply prompts a check before adding the same photo again', a
   await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('Refresh to check which photos were added')
   await page.reload()
-  await page.locator('.card').click()
   await expect(page.getByText('Cover', { exact: true })).toBeVisible()
 })
 
@@ -222,7 +365,7 @@ test('a concurrent edit during the first upload offers recovery from the watch v
   await expect(page.getByRole('alert')).toContainText('Return to the list')
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Add photos' })).toBeDisabled()
-  await page.getByRole('button', { name: 'Back to Collection' }).click()
+  await page.getByRole('link', { name: 'Back to Collection' }).click()
   await expect(page.locator('.card')).toContainText('Updated')
   await expect(page.locator('.placeholder')).toHaveCount(1)
 })
@@ -332,7 +475,7 @@ test('empty sections open the same editor and save into the selected section', a
     ['Wishlist', 'Your wishlist is empty', 'Add to wishlist'],
     ['Archive', 'Your archive is empty', 'Add to archive'],
   ]) {
-    await button(section + ' 0').click()
+    await page.getByRole('link', { name: section + ' 0' }).click()
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await expect(page.locator('main button')).toHaveCount(1)
     await expect(page.locator('main input, .plate')).toHaveCount(0)
@@ -350,13 +493,13 @@ test('empty sections open the same editor and save into the selected section', a
     await editor.getByLabel('Model *').fill(section)
     await button('Save watch').click()
     await expect(page.getByRole('combobox', { name: 'Section' })).toHaveValue(section.toLowerCase())
-    await button('Back to ' + section).click()
+    await page.getByRole('link', { name: 'Back to ' + section }).click()
     await expect(page.locator('.card')).toHaveCount(1)
     await expect(button('Add watch')).toBeVisible()
   }
   await page.reload()
   for (const section of ['Collection', 'Wishlist', 'Archive']) {
-    await expect(button(section + ' 1')).toBeVisible()
+    await expect(page.getByRole('link', { name: section + ' 1' })).toBeVisible()
   }
 })
 
@@ -405,6 +548,8 @@ test('the first watch can safely retry a lost reply without creating a duplicate
   await submit.click()
   await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
   await page.reload()
+  await expect(page.getByRole('heading', { name: 'Field GMT' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to Collection' }).click()
   await expect(page.locator('.card')).toHaveCount(1)
 })
 
@@ -465,9 +610,10 @@ test('the compact editor remembers custom choices across sections and stores exa
   })
   expect(stored).not.toHaveProperty('price')
   await page.getByRole('button', { name: 'Search watches' }).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
   await page.getByRole('textbox').fill('tantalum')
   await expect(page.locator('.card')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Wishlist 0' }).click()
+  await page.getByRole('link', { name: 'Wishlist 0' }).click()
   await page.getByRole('button', { name: 'Add to wishlist' }).click()
   await brand.click()
   await option('Example').click()
@@ -486,7 +632,10 @@ test('the compact editor remembers custom choices across sections and stores exa
   await expect(seller).toHaveAttribute('aria-expanded', 'false')
   await save.click()
   await expect(page.getByText('House One')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Wishlist 1' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('link', { name: 'Wishlist 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
 })
 
 test('a price can be corrected, set to zero, edited and cleared', async ({ page, url }) => {
