@@ -88,14 +88,14 @@ export function useNavigation(busy: boolean, leave: () => void) {
     setLocation({ path: to, state: next })
   }
 
-  function link(href: string, mode: 'push' | 'back' = 'push') {
+  function link(href: string, mode: 'push' | 'back' = 'push', returnFocusId?: string) {
     return {
       href,
       'aria-disabled': busy || undefined,
       onClick(event: MouseEvent<HTMLAnchorElement>) {
         if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
         event.preventDefault()
-        if (!busy) go(href, mode, null, event.currentTarget.id)
+        if (!busy) go(href, mode, null, returnFocusId ?? event.currentTarget.id)
       },
     }
   }

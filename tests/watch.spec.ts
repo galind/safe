@@ -1003,6 +1003,9 @@ test('Home shows only owned history and finances, with interactive periods and p
     model: 'Classique',
     year: '1964',
     diameter: 34.5,
+    material: 'Yellow gold',
+    lugWidth: 18,
+    condition: 'Excellent',
     priceCents: 180029,
     reference: 'A-42',
     acquired: '2026-09-17',
@@ -1028,6 +1031,9 @@ test('Home shows only owned history and finances, with interactive periods and p
     model: 'GMT',
     year: '1998',
     diameter: 38,
+    material: 'Stainless steel',
+    lugWidth: 20,
+    condition: 'Very good',
     priceCents: 95000,
     acquired: '2021-08-16',
   })
@@ -1036,6 +1042,9 @@ test('Home shows only owned history and finances, with interactive periods and p
     model: 'Pilot',
     year: '2005',
     diameter: 39,
+    material: 'Stainless steel',
+    lugWidth: 20,
+    condition: 'Good',
     priceCents: 0,
     acquired: '2022-01-21',
   })
@@ -1044,6 +1053,9 @@ test('Home shows only owned history and finances, with interactive periods and p
     model: 'Diver',
     year: '1977',
     diameter: 41,
+    material: 'Stainless steel',
+    lugWidth: 22,
+    condition: 'Very good',
     priceCents: 220000,
     acquired: '2022-10-28',
   })
@@ -1052,6 +1064,9 @@ test('Home shows only owned history and finances, with interactive periods and p
     model: 'Chronograph',
     year: '1980',
     diameter: 37,
+    material: 'White gold',
+    lugWidth: 19,
+    condition: 'Excellent',
     priceCents: 385050,
     acquired: '2023-02-14',
   })
@@ -1064,12 +1079,21 @@ test('Home shows only owned history and finances, with interactive periods and p
     sold: '2024-09-11',
     salePriceCents: 36000,
   })
-  await add({ year: '2020', priceCents: 130000, acquired: '2025-03-16' })
+  await add({
+    year: '2020',
+    material: 'Titanium',
+    condition: 'Unworn',
+    priceCents: 130000,
+    acquired: '2025-03-16',
+  })
   await add({
     brand: 'Lumière',
     model: 'Régulateur',
     year: '1980s',
     diameter: 35.5,
+    material: 'Yellow gold',
+    lugWidth: 18,
+    condition: 'Excellent',
     priceCents: 112500,
     acquired: '2019-03-17',
   })
@@ -1322,15 +1346,18 @@ test('a busy year keeps every watch reachable and restores the selected row', as
   url,
 }, info) => {
   await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
+  const materials = ['Stainless steel', 'Yellow gold', 'White gold', 'Silver', 'Titanium', 'Rose gold']
   for (let i = 0; i < 18; i++) {
     await page.request.post(url + '/api/watches', {
       data: {
         brand: 'Brand ' + (i % 12),
         model: i === 17 ? 'A'.repeat(200) : 'Model ' + i,
-        acquired: 2024 + Math.floor(i / 6) + '-09-' + (i + 10),
-        priceCents: 185400,
-        diameter: 35,
-        year: i % 2 ? '1930s' : '2000',
+        acquired:
+          2024 + Math.floor(i / 6) + '-' + ['01', '03', '03', '06', '07', '09'][i % 6] + '-' + (i + 10),
+        priceCents: 20000 + i * i * 1700,
+        diameter: 26.5 + (i % 12),
+        material: materials[i % 6],
+        year: i % 3 ? String(1952 + i * 4) : '1930s',
       },
     })
   }
@@ -1353,5 +1380,125 @@ test('a busy year keeps every watch reachable and restores the selected row', as
   await expectNoHorizontalOverflow(page)
   await page.getByLabel('Chart range').selectOption('2026')
   await expect(page.locator('.period output')).toHaveText('Sep 2026')
+  const brands = page.getByRole('region', { name: 'Brands', exact: true })
+  const dialog = page.getByRole('dialog')
+  await brands.getByRole('button', { name: 'All 12' }).click()
+  await expect(dialog.getByRole('link')).toHaveCount(18)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: /Other materials/ }).click()
+  await expect(dialog.getByRole('link')).toHaveCount(6)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expectNoHorizontalOverflow(page)
+})
+
+test('Home opens the watches behind each chart, keeps the month in sync and hides all price groups', async ({
+  page,
+  url,
+}, info) => {
+  await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
+  const add = async (data: object) => {
+    const response = await page.request.post(url + '/api/watches', {
+      data: { brand: 'Arden', model: 'Classique', ...data },
+    })
+    expect(response.ok()).toBe(true)
+  }
+  await add({
+    year: '1950s',
+    acquired: '2025-01-01',
+    diameter: 32,
+    material: 'Yellow gold',
+    lugWidth: 18,
+    priceCents: 0,
+    box: 'Original',
+  })
+  await add({
+    model: 'Pilot',
+    year: '1958',
+    acquired: '2026-03-12',
+    diameter: 33.5,
+    material: 'Yellow gold',
+    lugWidth: 18,
+    priceCents: 90000,
+    papers: 'No',
+  })
+  await add({
+    brand: 'North',
+    model: 'GMT',
+    year: '1970',
+    acquired: '2026-04-04',
+    diameter: 37,
+    material: 'Stainless steel',
+    priceCents: 150000,
+    condition: 'Excellent',
+  })
+  await add({ brand: 'North', model: 'Undated' })
+  await add({
+    status: 'archive',
+    year: '1950',
+    acquired: '2024-12-01',
+    sold: '2026-03-04',
+    priceCents: 110000,
+    salePriceCents: 150050,
+    model: 'Former',
+  })
+  await add({ status: 'wishlist', model: 'Wish', year: '1950', priceCents: 75000 })
+  await page.goto(url)
+  const main = page.getByRole('main')
+  const region = (name: string) => main.getByRole('region', { name, exact: true })
+  const profile = region('Collection breakdown')
+  const dialog = page.getByRole('dialog')
+  await expect(page.locator('.metrics')).toContainText('1 Dec 2024')
+  await expect(page.locator('.metrics')).toContainText('2 watches')
+  await expect(profile.getByRole('region')).toHaveCount(8)
+  await expect(region('Lug width')).toContainText('2 of 4')
+  await expect(region('Case material')).toContainText('3 of 4')
+  await expect(region('Brands').getByRole('button', { name: /Arden/ })).toContainText('50%')
+  await expect(region('Finances').getByText('Average price paid').locator('..')).toContainText(
+    '800,00 €',
+  )
+  await expect(region('Finances').getByText('Median price paid').locator('..')).toContainText('900,00 €')
+  const month = main.getByRole('button', { name: 'Mar 2026 · 1 purchase · 1 sale' })
+  await month.click()
+  await expect(month).toHaveAttribute('aria-pressed', 'true')
+  await expect(main.getByLabel('Chart range')).toHaveValue('2026')
+  await expect(page.locator('.period output')).toHaveText('Mar 2026')
+  await expect(page.locator('.cashline')).toHaveText(
+    'Mar 2026 · 900,00 € in purchases · 1.500,50 € in sales',
+  )
+  await expect(page.locator('.activity strong')).toHaveText(['Pilot', 'Former'])
+  const decade = region('Production decade').getByRole('button', { name: '1950s · 2 watches' })
+  await decade.click()
+  await expect(dialog.getByRole('link')).toHaveCount(2)
+  await expect(dialog).not.toContainText(/Former|Wish|€/i)
+  await page.screenshot({ path: info.outputPath('group.png'), scale: 'css' })
+  await dialog.getByRole('link', { name: /Pilot/ }).click()
+  await expect(page.getByRole('heading', { name: 'Pilot' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to Home' }).click()
+  await expect(decade).toBeFocused()
+  await expect(page.locator('.period output')).toHaveText('Mar 2026')
+  await region('Cost by brand').getByRole('button', { name: /Arden/ }).click()
+  await expect(dialog).toContainText('0,00 €')
+  await expect(dialog.getByRole('link', { name: /Pilot/ })).toContainText('900,00 €')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await region('Purchase prices')
+    .getByRole('button', { name: /Under €500/ })
+    .click()
+  await expect(dialog.getByRole('link')).toHaveCount(1)
+  await expect(dialog.getByRole('link')).toContainText('Classique')
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: 'Hide prices' }).click()
+  await expect(main).not.toContainText(/€|paid|cost|cash|finance|median|purchase prices/i)
+  await region('Case material')
+    .getByRole('button', { name: /Yellow gold/ })
+    .click()
+  await expect(dialog.getByRole('link')).toHaveCount(2)
+  await expect(dialog).not.toContainText('€')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await region('Case diameter')
+    .getByRole('button', { name: /32 mm to under 34 mm/ })
+    .click()
+  await expect(dialog.getByRole('link')).toHaveCount(2)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.setViewportSize({ width: 320, height: 680 })
   await expectNoHorizontalOverflow(page)
 })

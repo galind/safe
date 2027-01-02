@@ -1,0 +1,297 @@
+.breakdowns {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(22px, 3.5vw, 48px);
+  row-gap: 24px;
+  margin-top: 20px;
+}
+.breakdown {
+  --bar: var(--steel);
+  flex: 1 1 28%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.breakdown:nth-child(odd) {
+  --bar: var(--accent);
+}
+.breakdown .dash-heading > span {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.breakdown .dash-heading {
+  min-height: 32px;
+  margin-bottom: 10px;
+}
+.breakdown h3,
+.watch-group h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+}
+.all-groups {
+  min-height: 32px;
+  font-size: 13px;
+  gap: 2px;
+  color: var(--sub);
+}
+.all-groups svg {
+  width: 14px;
+}
+.chart-note {
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ranking,
+.material-ring > div:last-child {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) auto 4ch;
+  gap: 0 14px;
+}
+.ranking button,
+.material-ring button {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  min-height: 34px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+}
+.ranking button > span:first-child,
+.material-ring button span:nth-child(2) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breakdown b,
+.share {
+  font: 12px var(--mono);
+  justify-self: end;
+}
+.share {
+  color: var(--sub);
+}
+.track {
+  width: 100%;
+  height: 7px;
+}
+.track span {
+  display: block;
+  background: var(--bar);
+  height: 100%;
+}
+.columns {
+  display: flex;
+  position: relative;
+  height: 170px;
+  padding: 24px 1px 28px;
+  overflow-x: auto;
+}
+.columns button {
+  position: relative;
+  align-items: flex-end;
+  flex: 1 0 41px;
+  height: 100%;
+  border-bottom: 1px solid var(--line);
+  font: 11px var(--mono);
+  color: var(--sub);
+}
+.columns[data-bands] {
+  padding-inline: 16px;
+}
+.columns[data-bands] button {
+  flex-basis: 24px;
+}
+.columns:not([data-bands]):has(button:nth-child(8)) {
+  padding-bottom: 42px;
+  padding-inline: 8px;
+}
+.columns:not([data-bands]):has(button:nth-child(8)) button {
+  flex-basis: 24px;
+}
+.columns:not([data-bands]):has(button:nth-child(8)) button:nth-child(even) .column-tick {
+  top: calc(100% + 24px);
+}
+.columns button:disabled {
+  opacity: 1;
+}
+.columns button:focus-visible {
+  outline-offset: -1px;
+}
+.column {
+  width: min(60%, 42px);
+  background: var(--bar);
+  border-radius: 2px 2px 0 0;
+}
+.column b {
+  display: block;
+  color: var(--ink);
+  transform: translateY(-20px);
+}
+.column-tick,
+.edge {
+  position: absolute;
+  top: calc(100% + 10px);
+}
+.column-tick {
+  white-space: nowrap;
+}
+.edge {
+  left: 0;
+  transform: translateX(-50%);
+}
+.edge.end {
+  left: 100%;
+}
+.edge:before {
+  content: '';
+  position: absolute;
+  height: 5px;
+  top: -10px;
+  left: 50%;
+  border-left: 1px solid var(--line);
+}
+.material-ring {
+  display: grid;
+  grid-template-columns: min(42%, 158px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(14px, 1.5vw, 24px);
+  min-height: 170px;
+}
+.material-ring > div:last-child {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 9px;
+}
+.donut {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+}
+.donut > * {
+  grid-area: 1 / 1;
+}
+.donut svg {
+  width: 100%;
+  transform: rotate(-90deg);
+}
+.donut circle {
+  cursor: pointer;
+}
+.donut > div {
+  text-align: center;
+  font: 30px var(--serif);
+  pointer-events: none;
+}
+.donut small {
+  display: block;
+  color: var(--sub);
+  font:
+    12px 'Helvetica Neue',
+    Arial,
+    sans-serif;
+}
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.money .breakdowns {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: var(--space);
+}
+.money .ranking {
+  grid-template-columns: minmax(0, 0.9fr) minmax(36px, 1.1fr) minmax(0, max-content) 4ch;
+}
+.money .ranking b {
+  overflow-wrap: anywhere;
+}
+.watch-group {
+  padding: 0;
+  width: min(92%, 500px);
+  background: var(--well);
+}
+.watch-group > div {
+  padding: 0 20px 16px;
+}
+.watch-group .dash-heading {
+  background: var(--well);
+  position: sticky;
+  top: 0;
+  padding: 10px 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+.watch-group h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 18px 0 8px;
+  overflow-wrap: anywhere;
+}
+.watch-group h3 span {
+  color: var(--sub);
+  font-size: 13px;
+}
+.watch-group ul {
+  list-style: none;
+}
+.watch-group a {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 16px;
+  gap: 12px;
+  padding: 8px 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.watch-group strong {
+  font-size: 20px;
+}
+.watch-group :is(.stamp, .when, strong) {
+  margin-top: 2px;
+}
+@media (hover: hover) {
+  .columns button:enabled:hover .column,
+  .ranking button:hover .track span {
+    background: var(--ink);
+  }
+  .donut circle:hover {
+    stroke-width: 14;
+  }
+}
+/* If optional fields would leave a single chart on the last row, finish
+   with two pairs instead. */
+.profile .breakdowns:has(> :last-child:nth-child(3n + 1)) > :nth-last-child(-n + 4) {
+  flex-basis: 44%;
+}
+@media (max-width: 1100px) {
+  .breakdown {
+    flex-basis: 44%;
+  }
+}
+@media (max-width: 760px) {
+  .breakdowns,
+  .money .breakdowns {
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 12px;
+  }
+  .ranking button,
+  .material-ring button {
+    min-height: 40px;
+  }
+  .material-ring {
+    min-height: 0;
+  }
+  .material-ring:has(button:only-child) {
+    grid-template-columns: 106px minmax(0, 1fr);
+  }
+}

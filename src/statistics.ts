@@ -28,17 +28,23 @@ function recorded(day: string, today: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day
 }
 
+export function productionYear(value: string, currentYear: number) {
+  const text = value.trim()
+  const decade = /^[1-9]\d{2}0['’]?s$/i.test(text)
+  if (!decade && !/^[1-9]\d{3}$/.test(text)) return null
+  const year = decade ? Number(text.slice(0, 4)) + 5 : Number(text)
+  return year > currentYear ? null : { year, decade }
+}
+
 function averageAge(watches: Watch[], currentYear: number) {
   let totalAge = 0
   let years = 0
   let decades = 0
   let estimatedYear: number | null = null
   for (const watch of watches) {
-    const value = watch.year.trim()
-    const decade = /^[1-9]\d{2}0['’]?s$/i.test(value)
-    if (!decade && !/^[1-9]\d{3}$/.test(value)) continue
-    const year = decade ? Number(value.slice(0, 4)) + 5 : Number(value)
-    if (year > currentYear) continue
+    const date = productionYear(watch.year, currentYear)
+    if (!date) continue
+    const { year, decade } = date
     totalAge += currentYear - year
     years++
     if (decade) {
@@ -77,10 +83,14 @@ export function overview(watches: Watch[], today: string) {
   }
   events.sort((a, b) => a.day.localeCompare(b.day))
 
+  const purchases = events.filter((event) => event.kind === 'purchase')
+  const thisYear = Number(today.slice(0, 4))
+  const lastYear = String(thisYear - 1).padStart(4, '0') + today.slice(4)
   return {
+    current,
     count: current.length,
     brands: new Set(current.map((w) => choiceKey(w.brand))).size,
-    ...averageAge(current, Number(today.slice(0, 4))),
+    ...averageAge(current, thisYear),
     diameter: diameters.length ? diameters.reduce((sum, mm) => sum + mm, 0) / diameters.length : null,
     measured: diameters.length,
     retained: total(current.map((w) => w.priceCents)),
@@ -89,6 +99,8 @@ export function overview(watches: Watch[], today: string) {
     realized,
     net: paid.cents === null || proceeds.cents === null ? null : paid.cents - proceeds.cents,
     events,
+    firstPurchase: purchases[0]?.day,
+    recentPurchases: purchases.filter((event) => event.day > lastYear).length,
     trackedCount,
     undated: owned.length + archive.length - events.length,
   }
