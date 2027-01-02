@@ -1,19 +1,22 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpDown } from 'lucide-react'
-import { fields, type Section, type Watch } from '../shared/model.ts'
+import type { Section, Watch } from '../shared/model.ts'
 
 const dateFields = { collection: 'acquired', wishlist: 'createdAt', archive: 'sold' } as const
 
 function options(section: Section) {
-  const field = dateFields[section]
-  const date = field === 'createdAt' ? 'Date added' : fields[field]
+  const [recent, earliest] = {
+    collection: ['Recently purchased', 'Earliest purchases first'],
+    wishlist: ['Recently added', 'Earliest additions first'],
+    archive: ['Recently sold', 'Earliest sales first'],
+  }[section]
   return {
-    'date-desc': date + ' · Newest first',
-    'date-asc': date + ' · Oldest first',
-    'brand-asc': 'Brand · A–Z',
-    'brand-desc': 'Brand · Z–A',
-    'year-asc': 'Year · Oldest first',
-    'year-desc': 'Year · Newest first',
+    'date-desc': recent,
+    'date-asc': earliest,
+    'brand-asc': 'Brand A–Z',
+    'brand-desc': 'Brand Z–A',
+    'year-asc': 'Production year · Oldest first',
+    'year-desc': 'Production year · Newest first',
   }
 }
 

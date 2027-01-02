@@ -15,14 +15,15 @@ import {
 import type { Suggestions } from '../shared/choices.ts'
 import { euroAmount, euroCents } from '../shared/price.ts'
 import { ChoiceInput } from './ChoiceInput.tsx'
-import { today } from './date.ts'
+import { displayDate, today } from './date.ts'
 import { PhotoPicker, Preview } from './Photos.tsx'
 
 const saleFields: Field[] = ['sold', 'salePriceCents', 'soldVia']
 const groups: [string, Field[]][] = [
-  ['Specifications', ['material', 'diameter', 'lugWidth']],
-  ['Ownership', ['acquired', 'priceCents', 'seller', 'serial', 'condition', 'box', 'papers']],
+  ['Specifications', ['material', 'diameter', 'lugWidth', 'serial']],
+  ['Purchase', ['acquired', 'priceCents', 'seller', 'condition']],
   ['Sale', saleFields],
+  ['Box and papers', ['box', 'papers']],
   ['Notes', ['notes']],
 ]
 
@@ -32,6 +33,7 @@ function display(watch: Watch, field: Field) {
     return cents === null ? '' : euroAmount(cents) + ' €'
   }
   if (field === 'diameter' || field === 'lugWidth') return watch[field] + ' mm'
+  if (field === 'sold' || field === 'acquired') return displayDate(watch[field])
   return watch[field]
 }
 
@@ -47,37 +49,30 @@ function SectionPicker({
   return (
     <div className="select-wrap">
       <select
-        aria-label="Section"
-        value={value}
+        aria-label="Move watch to"
+        value=""
         onChange={(e) => choose(e.target.value as Section)}
         disabled={disabled}
       >
-        {Object.entries(sections).map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
+        <option value="" disabled>
+          Move to…
+        </option>
+        {Object.entries(sections)
+          .filter(([v]) => v !== value)
+          .map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
       </select>
       <ChevronDown />
     </div>
   )
 }
 
-export function WatchLabel({
-  watch,
-  position,
-  detail = false,
-}: {
-  watch: Watch
-  position: number
-  detail?: boolean
-}) {
+export function WatchLabel({ watch, detail = false }: { watch: Watch; detail?: boolean }) {
   return (
     <div className="identity">
-      <span className="sr-only">Watch {position} </span>
-      <span className="plate" aria-hidden="true">
-        {String(position).padStart(2, '0')}
-      </span>
       <span className="maker">{watch.brand}</span>
       {detail ? <h1 id="record-title">{watch.model}</h1> : <strong>{watch.model}</strong>}
       {(watch.year || watch.reference) && (
@@ -93,14 +88,14 @@ export function WatchLabel({
 
 export function Details({
   watch,
-  position,
+  prices,
   busy,
   edit,
   remove,
   move,
 }: {
   watch: Watch
-  position: number
+  prices: boolean
   busy: boolean
   edit: () => void
   remove: () => void
@@ -108,16 +103,19 @@ export function Details({
 }) {
   return (
     <div className="description">
-      <WatchLabel watch={watch} position={position} detail />
+      <WatchLabel watch={watch} detail />
       <div className="record-actions">
-        <SectionPicker value={watch.status} choose={move} disabled={busy} />
         <button className="outline small" onClick={edit} disabled={busy}>
           <Pencil />
-          Edit
+          Edit watch
         </button>
+        <SectionPicker value={watch.status} choose={move} disabled={busy} />
       </div>
       {groups.map(([group, keys]) => {
-        const present = keys.filter((k) => watch[k] !== null && watch[k] !== '')
+        const present = keys.filter((k) => {
+          if (!prices && (k === 'priceCents' || k === 'salePriceCents')) return false
+          return watch[k] !== null && watch[k] !== ''
+        })
         if (!present.length) return null
         return (
           <section className="facts" key={group}>
@@ -189,7 +187,7 @@ export function Editor({
   const moving = archiving && section !== 'archive'
   const title = archiving
     ? moving
-      ? 'Archive watch'
+      ? 'Move ' + original?.model + ' to Archive?'
       : 'Edit sale'
     : original
       ? 'Edit watch'
@@ -326,7 +324,9 @@ export function Editor({
   }
   const sale = (
     <>
-      <p className="sale-hint">Leave any unknown sale details blank.</p>
+      <p className="sale-hint">
+        {moving ? 'You can add a sale date and price later.' : 'Leave any unknown sale details blank.'}
+      </p>
       <div className="inputs">
         {saleFields.map(input)}
         {values.sold && values.sold < values.acquired && (
@@ -372,7 +372,7 @@ export function Editor({
           <>
             <p className="sale-watch">
               {values.brand} {values.model}
-              {values.acquired && <span>Purchased {values.acquired}</span>}
+              {values.acquired && <span>Bought {displayDate(values.acquired)}</span>}
             </p>
             {sale}
           </>

@@ -5,6 +5,8 @@ import {
   Bookmark,
   ChartNoAxesCombined,
   ChevronLeft,
+  Eye,
+  EyeOff,
   Plus,
   Search,
   WatchIcon,
@@ -31,25 +33,25 @@ import './style.css'
 const emptySections = {
   home: {
     Icon: ChartNoAxesCombined,
-    title: 'Start your collection',
+    title: 'Add your first watch',
     description: 'Add a watch to track your collection over time, or record a past sale in Archive.',
     action: 'Add watch',
   },
   collection: {
     Icon: WatchIcon,
-    title: 'Start your collection',
-    description: 'You only need a brand and model.',
+    title: 'Add your first watch',
+    description: 'Only the brand and model are required.',
     action: 'Add watch',
   },
   wishlist: {
     Icon: Bookmark,
-    title: 'Your wishlist is empty',
-    description: 'Save the watches you’d like to own.',
+    title: 'Save a watch for later',
+    description: 'Move it to Collection when you buy it.',
     action: 'Add to wishlist',
   },
   archive: {
     Icon: Archive,
-    title: 'Your archive is empty',
+    title: 'Keep a record of watches you used to own',
     description: 'Move a watch here from its details, or add one you used to own.',
     action: 'Add to archive',
   },
@@ -90,11 +92,31 @@ function matches(w: Watch, q: string | null) {
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
   const [selection, select] = useState<Selection>({ year: null })
+  const [prices, showPrices] = useState(() => {
+    try {
+      return sessionStorage.getItem('safe-hide-prices') !== 'yes'
+    } catch {
+      return true
+    }
+  })
+  function togglePrices() {
+    showPrices(!prices)
+    try {
+      sessionStorage.setItem('safe-hide-prices', prices ? 'yes' : 'no')
+    } catch {
+      // The control still works when browser storage is disabled.
+    }
+  }
+  const priceToggle = (
+    <button className="plain visibility" onClick={togglePrices}>
+      {prices ? <EyeOff /> : <Eye />}
+      {prices ? 'Hide prices' : 'Show prices'}
+    </button>
+  )
   const choices = useMemo(() => suggestions(watches), [watches])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const search = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
   const lastDrawer = useRef('')
   const back = useRef<HTMLAnchorElement>(null)
   const [busy, lock] = useState(false)
@@ -130,9 +152,12 @@ function App() {
   const { inSection, order, choose } = useSectionSort(watches, section)
   // Keep the originating watch behind the dialog without using it as the new form's data.
   const record = route.mode === 'add' ? inSection.find((w) => '/watches/' + w.id === from) : watch
-  const results = inSection
-    .map((watch, index) => ({ watch, position: index + 1 }))
-    .filter(({ watch }) => matches(watch, query))
+  const results = inSection.filter((watch) => matches(watch, query))
+
+  function clearSearch() {
+    setQuery(null)
+    search.current?.focus()
+  }
 
   async function refresh() {
     setLoading(true)
@@ -185,14 +210,11 @@ function App() {
       return
     }
     if (home || editing || !inSection.length) return
-    if (e.key === '/' && !searching) {
+    if (e.key === '/' && e.target !== search.current) {
       e.preventDefault()
-      setQuery('')
+      search.current?.focus()
     }
-    if (e.key === 'Escape' && searching) {
-      setQuery(null)
-      trigger.current?.focus()
-    }
+    if (e.key === 'Escape' && searching) clearSearch()
   })
   useEffect(() => {
     window.addEventListener('keydown', key)
@@ -278,9 +300,11 @@ function App() {
     if (
       hasSale(watch) &&
       !window.confirm(
-        'Move to ' +
+        'Move ' +
+          watch.model +
+          ' to ' +
           sections[status] +
-          ' and clear the sale details? The purchase details will be kept.',
+          '?\n\nThis clears the sale details. Your purchase details will stay.',
       )
     )
       return
@@ -331,20 +355,15 @@ function App() {
           </nav>
           {!missing && (home ? hasHistory : inSection.length > 0) && (
             <div className="actions">
-              {!home && !record && <SortPicker section={section} order={order} choose={choose} />}
-              {!home && (
+              {viewing && (
                 <button
-                  ref={trigger}
                   className="icon"
                   aria-label="Search watches"
-                  title="Search watches (/)"
+                  title="Search watches"
                   disabled={busy || conflict}
-                  aria-expanded={searching}
                   onClick={() => {
-                    if (viewing) {
-                      lastDrawer.current = ''
-                      go(listPath, 'push', '')
-                    } else setQuery(searching ? null : '')
+                    lastDrawer.current = ''
+                    go(listPath, 'push', '')
                   }}
                 >
                   <Search />
@@ -363,29 +382,6 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {searching && (
-          <div className="search">
-            <Search />
-            <input
-              autoComplete="off"
-              ref={search}
-              placeholder={'Search ' + sections[section].toLowerCase()}
-              aria-label={'Search ' + sections[section].toLowerCase()}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <button
-              className="icon"
-              aria-label="Close search"
-              onClick={() => {
-                setQuery(null)
-                trigger.current?.focus()
-              }}
-            >
-              <X />
-            </button>
-          </div>
-        )}
         {loading ? (
           <p className="center" role="status">
             Opening Safe…
@@ -399,7 +395,14 @@ function App() {
           </div>
         ) : home ? (
           hasHistory ? (
-            <Dashboard watches={watches} link={link} selection={selection} select={select} />
+            <Dashboard
+              prices={prices}
+              priceToggle={priceToggle}
+              watches={watches}
+              link={link}
+              selection={selection}
+              select={select}
+            />
           ) : (
             <EmptySection section="home" add={addWatch} />
           )
@@ -413,15 +416,13 @@ function App() {
           </div>
         ) : record ? (
           <section aria-labelledby="record-title">
-            <a
-              ref={back}
-              className="back"
-              {...link(backPath, 'back')}
-              aria-label={'Back to ' + backName}
-            >
-              <ChevronLeft />
-              {backName}
-            </a>
+            <div className="record-heading">
+              <a ref={back} className="back" {...link(backPath, 'back')}>
+                <ChevronLeft />
+                Back to {backName}
+              </a>
+              {priceToggle}
+            </div>
             <div className="record">
               <div className="content">
                 {viewing && error && <p role="alert">{error}</p>}
@@ -443,7 +444,7 @@ function App() {
               </div>
               <Details
                 watch={record}
-                position={inSection.indexOf(record) + 1}
+                prices={prices}
                 busy={busy || conflict}
                 edit={() => go('/watches/' + record.id + '/edit')}
                 remove={() => remove(record)}
@@ -453,27 +454,51 @@ function App() {
           </section>
         ) : !inSection.length ? (
           <EmptySection section={section} add={addWatch} />
-        ) : !results.length ? (
-          <div className="center">
-            <h1>No matches</h1>
-            <p>Try a brand, model or reference.</p>
-            <button className="outline" onClick={() => setQuery(null)}>
-              Clear search
-            </button>
-          </div>
         ) : (
-          <ul aria-label={sections[section]} className="grid">
-            {results.map(({ watch: w, position }) => (
-              <li key={w.id}>
-                <a id={'drawer-' + w.id} className="card" {...link('/watches/' + w.id)}>
-                  <span className="photo">
-                    <Portrait watch={w} thumbnail />
-                  </span>
-                  <WatchLabel watch={w} position={position} />
-                </a>
-              </li>
-            ))}
-          </ul>
+          <>
+            <h1>{sections[section]}</h1>
+            <div className="catalogue-tools">
+              <div className="search">
+                <Search />
+                <input
+                  autoComplete="off"
+                  ref={search}
+                  placeholder="Search by brand, model, year or reference"
+                  aria-label={'Search ' + sections[section].toLowerCase()}
+                  aria-keyshortcuts="/"
+                  value={query ?? ''}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && results.length > 0 && (
+                  <button className="icon" aria-label="Clear search" onClick={clearSearch}>
+                    <X />
+                  </button>
+                )}
+              </div>
+              <SortPicker section={section} order={order} choose={choose} />
+            </div>
+            {!results.length ? (
+              <div className="no-results">
+                <h2>No watches match “{query}”</h2>
+                <button className="outline" onClick={clearSearch}>
+                  Clear search
+                </button>
+              </div>
+            ) : (
+              <ul aria-label={sections[section]} className="grid">
+                {results.map((w) => (
+                  <li key={w.id}>
+                    <a id={'drawer-' + w.id} className="card" {...link('/watches/' + w.id)}>
+                      <span className="photo">
+                        <Portrait watch={w} thumbnail />
+                      </span>
+                      <WatchLabel watch={w} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </main>
       {notice && (

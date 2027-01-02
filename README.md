@@ -27,33 +27,41 @@ docker compose up -d --no-build --wait
 
 ## Read the dashboard
 
-Home at `/` summarizes the collection without loading watch photos. **Owned now** counts the watches in Collection. **Average watch age** uses the current year minus each of their known production years. Enter a four-digit year to include it. Approximate dates, ranges and future years stay out of the average. Wishlist never contributes to the dashboard.
+Home at `/` shows how many watches and brands you own. Wishlist entries stay out of the totals.
 
-Select a year to see months. Tap or click either chart, use the arrows below the line or focus a chart and use the arrow keys, Home and End. The two charts and the activity list follow the same period. Open an activity to see the watch and use Back to return.
+- **Average age** uses the current year and each watch’s production year. Safe uses the middle year of a decade, so `1930s` counts as `1935` and the saved year stays unchanged. An ≈ marks an average that includes estimates. Ranges, other approximate dates and future years stay out of the average.
+- **Average case diameter** uses recorded measurements in millimetres. Both averages cover watches you still own. Select either average to see how Safe calculated it.
 
-- **Pieces owned** changes on purchase and sale dates. The line needs a purchase date and, for an archived watch, a sale date. The end count is the balance at the end of the selected period, through today for the current period. Same-day changes are grouped. Safe never substitutes the date you entered or edited a record.
-- **Bought**, **Sold** and **Net change** use all dated transactions, even if the other date is missing. In that case the line covers fewer watches and its change can differ from the net activity. Cash flow bars use transactions with both a date and a price.
-- **Collection cost** is the purchase cost of watches you still hold. **Total paid** includes archived purchases too. Both use recorded prices, including those without dates. Safe does not estimate market value.
-- **Net cash spent** subtracts sale proceeds from total paid. **Realized gain / loss** sums sale price minus purchase price for archived watches with both prices. Missing amounts are unknown. Safe shows coverage for incomplete totals, a dash when a needed amount is unavailable and zero for a recorded zero or an empty category.
+**Collection history** shows how many watches you owned over time. Each day takes up the same width, so the current year or month only extends through today. A watch needs a purchase date and, if archived, a sale date to appear on the line. Safe groups changes on the same day.
 
-Prices appear by default. **Hide prices** hides money, financial labels and the cash flow chart on Home for this tab, including across reloads. Watch details and editors still show prices.
+The charts open on the latest period with activity. Choose a year from **All years** (the calendar on a phone) to see months. Tap either chart, use the arrows beside the date or focus a chart and use the arrow keys, Home and End. The charts and the list of purchases and sales follow the same period. The list includes every dated transaction, even if the other date is missing. Open a watch from its thumbnail or label, then use Back to return.
+
+**Finances** shows what you paid for the watches you own. After you archive a watch, it also shows the following figures.
+
+- **All purchases** includes what you paid for archived watches. **Sale proceeds** includes the sale prices you recorded.
+- **Net spend** subtracts sale proceeds from all purchases.
+- **Gain on sales** or **Loss on sales** uses the difference between the sale and purchase prices of archived watches with both prices recorded.
+
+Totals include recorded prices even when the date is missing. The bars use transactions with both a date and a price. A dash means an amount is unknown. A recorded zero appears as `0,00 €`.
+
+**Hide prices** hides Finances on Home and the purchase and sale prices on watch details. The choice lasts for the current tab, including across reloads. **Show prices** restores them from either page. The editor still shows price fields.
 
 ## Use the catalogue
 
 - Bookmark a section at `/collection`, `/wishlist` or `/archive`. Open a watch in a new tab or copy its `/watches/<id>` link. The link still works when you rename the watch or move it to another section.
 - Back and Forward remember your place, including the search on each list. Search text stays out of copied links. From a full-size photo, Back returns to the watch in one step, even after you browse several photos.
 - Add and edit forms have their own paths, such as `/wishlist/new` and `/watches/<id>/edit`. Reopening a link starts with a blank form or the last saved details. Unsaved changes and pending uploads are local to the open form.
-- Choose **Collection**, **Wishlist** or **Archive**. Use the add button in the center of an empty section or **Add watch** in the header. Each watch starts in the selected section. Only brand and model are required. To move a watch, open its details and change the section.
-- Use the sort control beside Search to order the gallery or phone list by date, brand or production year. The date is **Purchase date** in Collection, **Date added** in Wishlist and **Sale date** in Archive. Each section starts with the newest dates first and remembers your choice in this browser.
-- Missing dates and years sort last in either direction. Production year uses the first four-digit year, so `1930s` sorts with 1930 and `c. 1988` with 1988. Watches are numbered in the selected order before search filters the list.
-- Add a reference and production year if known. **Specifications** contains case material, diameter and lug width. **Ownership** contains purchase date, price, seller, serial number, condition at purchase, box and papers. Use **Notes** for provenance and other details.
+- Choose **Collection**, **Wishlist** or **Archive**. Use the add button in the center of an empty section or **Add watch** in the header. Each watch starts in the selected section. Only brand and model are required. To move a watch, open its details and choose **Move to…**.
+- Use the sort control beside Search to order the gallery or phone list by date, brand or production year. Collection starts with **Recently purchased**, Wishlist with **Recently added** and Archive with **Recently sold**. Each section remembers your choice in this browser.
+- Missing dates and years sort last in either direction. Production year uses the first four-digit year, so `1930s` sorts with 1930 and `c. 1988` with 1988.
+- Add a reference and production year if known. **Specifications** includes the case material, case diameter, lug width and serial number. **Purchase** includes the date, price paid, seller and condition at purchase. Record accessories under **Box and papers**. Use **Notes** for provenance and other details.
 - Start typing a brand, case material or seller to search across all three sections. Choose a suggestion or type a new value and save the watch. Safe ignores differences in capitalization and spacing when matching options. Custom options stay available while a watch uses them.
 - Enter purchase and sale prices in euros. For example, `9500,50` and `9.500,50` both display as `9.500,50 €`. Safe stores the amount in whole cents. Leave the price blank when unknown. Serial numbers only appear in the detail view and editor.
 - Add up to 12 JPEG, PNG or WebP still photos per watch. Each upload can be up to 20 MiB and 64 megapixels. The first successful upload becomes the cover. Open any other photo and choose **Set as cover**. Click the large photo to see it full size. Use arrow keys to navigate and Escape to close.
-- Use the search button or press `/` to filter the current section by brand, model, reference, year or case material. Search stays in the browser.
+- Type in the search field or press `/` to filter by brand, model, reference, year or case material. Press Escape to clear the search.
 - Safe starts with an empty database. A watch without a photo shows a watch icon in the list. Open the watch and select **Add photos** to add its first photo.
 - Watch details save before photo uploads. If one fails, the watch and earlier uploads are kept. Add the remaining photos from the watch. If an initial save loses its response, retry within the same form to avoid duplicates. Concurrent edits are checked against the saved revision.
-- Choose **Archive** on a watch you used to own, or add it directly at `/archive/new`. Enter any known **Sale date**, **Sale price** and **Sold via** (platform, shop or place). The original **Seller** stays separate. A sale can be on the purchase date or later, through today. Cancel leaves the watch unchanged. Use **Edit → Sale** to complete or correct it later.
+- Choose **Archive** on a watch you used to own, or add it directly at `/archive/new`. Enter any known **Sale date**, **Sale price** and **Sold via** (platform, shop or place). **Bought from** keeps the original seller. A sale can be on the purchase date or later, through today. Cancel leaves the watch unchanged. Use **Edit watch → Sale** to complete or correct it later.
 - Each record represents one period of ownership. Moving out of Archive asks for confirmation before clearing sale details. To preserve an earlier sale when you buy a watch again, add a new record. Deleting permanently removes the record and its photos.
 
 ## Storage

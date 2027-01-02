@@ -78,7 +78,7 @@ test('Back and Forward restore sections, the search and the selected drawer', as
   await expect(card).toBeFocused()
   await page.goBack()
   await expect(page).toHaveURL(url + '/collection')
-  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
   await page.goForward()
   await expect(search).toHaveValue('GMT')
   await page.goForward()
@@ -105,7 +105,7 @@ test('a direct watch link follows moves and handles a deleted record', async ({ 
   ).json()
   const watch = url + '/watches/' + id
   await page.goto(watch)
-  await page.getByRole('combobox', { name: 'Section' }).selectOption('archive')
+  await page.getByRole('combobox', { name: 'Move watch to' }).selectOption('archive')
   await page.getByRole('button', { name: 'Archive watch' }).click()
   await expect(page.getByRole('link', { name: 'Back to Archive' })).toBeVisible()
   await expect(page).toHaveURL(watch)
@@ -134,7 +134,7 @@ test('editor paths support reload, discard protection and returning to the saved
   await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('link', { name: 'Back to Archive' })).toBeVisible()
   const watch = page.url()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit watch', exact: true }).click()
   await expect(page).toHaveURL(watch + '/edit')
   await page.reload()
   const model = page.getByLabel('Model *')
@@ -183,7 +183,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url + '/collection')
-  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
   await page.screenshot({ scale: 'css', path: info.outputPath('empty.png') })
   await button('Add watch').click()
   await page.getByLabel('Brand *').fill('Élan')
@@ -201,16 +201,18 @@ test('save photos, change the cover, edit, move through all sections and delete'
   ])
   await page.getByText('Specifications', { exact: true }).click()
   await page.getByLabel('Case material').fill('Yellow gold')
-  await page.getByLabel('Diameter (mm)').fill('39.5')
-  await page.getByText('Ownership', { exact: true }).click()
-  await page.getByLabel('Purchase price').fill('1850')
+  await page.getByLabel('Case diameter (mm)').fill('39.5')
+  await page.getByText('Purchase', { exact: true }).click()
+  await page.getByLabel('Price paid').fill('1850')
   await page.getByLabel('Serial number').fill('PRIVATE-42')
+  await page.getByText('Box and papers', { exact: true }).click()
   await page.getByRole('combobox', { name: 'Box', exact: true }).selectOption('Original')
   await page.getByLabel('Purchase date').fill('2025-01-19')
   await page.locator('summary').filter({ hasText: 'Notes' }).click()
   await page.locator('textarea[name=notes]').fill('Family watch')
   await button('Save watch').click()
   await expect(button('Photo 2')).toBeVisible()
+  await expect(page.getByText('Cover', { exact: true })).toBeVisible()
   await expect(page.getByText('39.5 mm')).toBeVisible()
   await expect(page.getByText('1.850,00 €')).toBeVisible()
   await expect(page.getByText('Family watch')).toBeVisible()
@@ -231,18 +233,18 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await page.keyboard.press('Escape')
   await expect(viewer).not.toBeVisible()
   await expect(page).toHaveURL(detail)
-  await expect(button('Edit')).toBeVisible()
-  await button('Edit').click()
+  await expect(button('Edit watch')).toBeVisible()
+  await button('Edit watch').click()
   await button('Cancel').click()
   await expect(button('Photo 2')).toHaveAttribute('aria-pressed', 'true')
   await button('Set as cover').click()
   await expect(button('Set as cover')).toHaveCount(0)
-  await expect(button('Edit')).toBeEnabled()
-  await button('Edit').click()
+  await expect(button('Edit watch')).toBeEnabled()
+  await button('Edit watch').click()
   await page.getByLabel('Model *').fill('Série 2')
   await button('Save changes').click()
   await expect(page.getByRole('heading', { name: 'Série 2' })).toBeVisible()
-  const section = page.getByRole('combobox', { name: 'Section' })
+  const section = page.getByRole('combobox', { name: 'Move watch to' })
   await section.selectOption('archive')
   await page.getByRole('button', { name: 'Archive watch' }).click()
   await expect(page.getByRole('link', { name: 'Archive 1' })).toHaveAttribute('aria-current', 'location')
@@ -275,9 +277,13 @@ test('save photos, change the cover, edit, move through all sections and delete'
     'src',
     '/api/photos/' + stored.photos[0] + '?size=thumb',
   )
-  await button('Search watches').click()
+  await expect(page.getByPlaceholder('Search by brand, model, year or reference')).toBeVisible()
   await page.getByRole('textbox').fill('wrong')
-  await expect(page.getByText('No matches')).toBeVisible()
+  await expect(page.getByText('No watches match “wrong”')).toBeVisible()
+  await button('Clear search').click()
+  await expect(page.getByRole('textbox')).toHaveValue('')
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await expect(card).toHaveCount(1)
   await page.getByRole('textbox').fill('elan abc123')
   await card.click()
   await expect(page.getByText('PRIVATE-42')).toBeVisible()
@@ -286,7 +292,7 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(button('Photo 2')).toHaveCount(0)
   page.once('dialog', (d) => d.accept())
   await button('Delete watch').click()
-  await expect(page.getByText('Start your collection', { exact: true })).toBeVisible()
+  await expect(page.getByText('Add your first watch', { exact: true })).toBeVisible()
   expect(await (await page.request.get(url + '/api/watches')).json()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -325,10 +331,11 @@ test('photo failure keeps the record and stale changes cannot overwrite newer ed
   await expect(page.locator('.stage').getByRole('button', { name: 'Add photos' })).toBeEnabled()
   await picker.setInputFiles([sample, invalid, sample])
   await expect(page.getByRole('alert')).toContainText('Watch saved. 2 photos')
-  await expect(page.getByText('Cover', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View full photo' })).toBeVisible()
+  await expect(page.getByText('Cover', { exact: true })).toHaveCount(0)
   await picker.setInputFiles(sample)
   await expect(page.getByRole('button', { name: 'Photo 2' })).toBeVisible()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit watch', exact: true }).click()
   await page.getByLabel('Model *').fill('Stale value')
   const [watch] = await (await page.request.get(url + '/api/watches')).json()
   const update = await page.request.put(url + '/api/watches/' + watch.id, {
@@ -354,7 +361,8 @@ test('a lost upload reply prompts a check before adding the same photo again', a
   await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('Refresh to check which photos were added')
   await page.reload()
-  await expect(page.getByText('Cover', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View full photo' })).toBeVisible()
+  await expect(page.getByText('Cover', { exact: true })).toHaveCount(0)
 })
 
 test('a concurrent edit during the first upload offers recovery from the watch view', async ({
@@ -376,7 +384,7 @@ test('a concurrent edit during the first upload offers recovery from the watch v
   })
   await page.getByRole('button', { name: 'Save watch' }).click()
   await expect(page.getByRole('alert')).toContainText('Return to the list')
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Edit watch', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Add photos' })).toBeDisabled()
   await page.getByRole('link', { name: 'Back to Collection' }).click()
   await expect(page.locator('.card')).toContainText('Updated')
@@ -400,20 +408,20 @@ test('each section sorts by its own date and remembers its order', async ({ page
   const sort = page.getByRole('combobox', { name: 'Sort watches' })
   const models = page.locator('.card strong')
   await page.goto(url + '/collection')
-  await expect(sort.locator('option:checked')).toHaveText('Purchase date · Newest first')
+  await expect(sort.locator('option:checked')).toHaveText('Recently purchased')
   await expect(models).toHaveText(['Recent', 'Early', 'Undated'])
   await sort.selectOption('date-asc')
   await expect(models).toHaveText(['Early', 'Recent', 'Undated'])
 
   await page.getByRole('link', { name: 'Wishlist 2' }).click()
-  await expect(sort.locator('option:checked')).toHaveText('Date added · Newest first')
+  await expect(sort.locator('option:checked')).toHaveText('Recently added')
   await expect(models).toHaveText(['Last', 'First'])
   await sort.selectOption('date-asc')
   await expect(models).toHaveText(['First', 'Last'])
   await sort.selectOption('brand-asc')
 
   await page.getByRole('link', { name: 'Archive 3' }).click()
-  await expect(sort.locator('option:checked')).toHaveText('Sale date · Newest first')
+  await expect(sort.locator('option:checked')).toHaveText('Recently sold')
   await expect(models).toHaveText(['Later sale', 'Earlier sale', 'No sale'])
   await sort.selectOption('date-asc')
   await expect(models).toHaveText(['Earlier sale', 'Later sale', 'No sale'])
@@ -429,7 +437,10 @@ test('each section sorts by its own date and remembers its order', async ({ page
   await expect(sort).toHaveCount(0)
 })
 
-test('brand and production year sorts keep search and detail numbers in sync', async ({ page, url }) => {
+test('brand and production year sorts preserve filtered order without numbering watches', async ({
+  page,
+  url,
+}) => {
   for (const [brand, model, year] of [
     ['Élan', 'Series 2', 'c. 1988'],
     ['Élan', 'Series 10', '1930s'],
@@ -449,21 +460,20 @@ test('brand and production year sorts keep search and detail numbers in sync', a
   await expect(models).toHaveText(['Series 2', 'Field', 'Series 10', 'Sector'])
   await sort.selectOption('year-asc')
   await expect(models).toHaveText(['Series 10', 'Field', 'Series 2', 'Sector'])
-  await page.getByRole('button', { name: 'Search watches' }).click()
   await page.getByRole('textbox').fill('elan')
-  await expect(page.locator('.plate')).toHaveText(['01', '03'])
+  await expect(models).toHaveText(['Series 10', 'Series 2'])
   await sort.selectOption('year-desc')
   await expect(models).toHaveText(['Series 2', 'Series 10'])
-  await page.getByRole('link', { name: /Watch 3 .*Series 10/ }).click()
+  await page.getByRole('link', { name: /^Élan Series 10 1930s$/i }).click()
   await expect(sort).toHaveCount(0)
-  await expect(page.locator('.record .plate')).toHaveText('03')
+  await expect(page.locator('.record .stamp')).toHaveText('1930s')
   await page.goBack()
   await expect(sort).toHaveValue('year-desc')
   await expect(page.getByRole('textbox')).toHaveValue('elan')
   await expect(models).toHaveText(['Series 2', 'Series 10'])
 })
 
-test('opening a filtered watch keeps the catalogue margins, number and label', async ({
+test('opening a filtered watch keeps the catalogue margins and watch label', async ({
   page,
   url,
 }, info) => {
@@ -473,17 +483,16 @@ test('opening a filtered watch keeps the catalogue margins, number and label', a
   })
   await page.request.post(url + '/api/watches', { data: { brand: 'North', model: 'Sector' } })
   await page.goto(url + '/collection')
-  await page.getByRole('button', { name: 'Search watches' }).click()
   await page.getByRole('textbox').fill('Arden')
   const grid = await page.locator('.grid').boundingBox()
-  const card = page.getByRole('link', { name: /Watch 2 .*Classique/ })
+  const card = page.getByRole('link', { name: /^Arden Classique 1964 · Ref. A-42$/i })
   await expect(card.locator('.stamp')).toHaveText('1964 · Ref. A-42')
   await page.getByRole('button', { name: 'Add watch' }).click()
   await expect(page.locator('.card')).toHaveCount(1)
   await page.getByRole('button', { name: 'Cancel' }).click()
   await card.click()
   const record = page.locator('.record')
-  await expect(record.locator('.plate')).toHaveText('02')
+  await expect(record.locator('.identity')).toHaveText('ArdenClassique1964 · Ref. A-42')
   await expect(record.locator('.maker')).toHaveCSS('text-transform', 'uppercase')
   await expect(record.locator('.stamp')).toHaveText('1964 · Ref. A-42')
   await expect(record.locator('.stamp')).toHaveCSS('font-family', /monospace/)
@@ -530,7 +539,7 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
     .locator('.card')
     .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size)
   expect(columns).toBe(phone ? 1 : 4)
-  const first = page.getByRole('link', { name: /Watch 1 .*Classique/ })
+  const first = page.getByRole('link', { name: /^Arden Classique 1964 · Ref. A-42$/i })
   const cover = await first.locator('.photo').boundingBox()
   const model = await first.locator('strong').boundingBox()
   if (phone) expect(model!.x).toBeGreaterThan(cover!.x + cover!.width)
@@ -549,12 +558,12 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await page.goBack()
   await expect(first).toBeFocused()
   const card = page.locator('.card').filter({ hasText: 'Field GMT' })
-  await expect(card.locator('.plate')).toHaveText('03')
+  await expect(card).toHaveAccessibleName(/^Meridian Field GMT Ref. 175\/1$/i)
   const photoWidth = await card.locator('.photo').evaluate((photo) => photo.clientWidth)
   await page.keyboard.press('/')
   await page.getByRole('textbox').fill('175/1')
   await expect(page.locator('.card')).toHaveCount(1)
-  await expect(card.locator('.plate')).toHaveText('03')
+  await expect(card).toHaveAccessibleName(/^Meridian Field GMT Ref. 175\/1$/i)
   expect(await card.locator('.photo').evaluate((photo) => photo.clientWidth)).toBe(photoWidth)
   await page.keyboard.press('Escape')
   await expect(page.locator('.card')).toHaveCount(4)
@@ -624,14 +633,14 @@ test('empty sections open the same editor and save into the selected section', a
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const editor = page.getByRole('dialog', { name: 'Add watch' })
   for (const [section, title, action] of [
-    ['Collection', 'Start your collection', 'Add watch'],
-    ['Wishlist', 'Your wishlist is empty', 'Add to wishlist'],
-    ['Archive', 'Your archive is empty', 'Add to archive'],
+    ['Collection', 'Add your first watch', 'Add watch'],
+    ['Wishlist', 'Save a watch for later', 'Add to wishlist'],
+    ['Archive', 'Keep a record of watches you used to own', 'Add to archive'],
   ]) {
     await page.getByRole('link', { name: section + ' 0' }).click()
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await expect(page.locator('main button')).toHaveCount(1)
-    await expect(page.locator('main input, .plate')).toHaveCount(0)
+    await expect(page.locator('main input, .card')).toHaveCount(0)
     await expect(button('Search watches')).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: 'Sort watches' })).toHaveCount(0)
     await page.screenshot({
@@ -646,7 +655,13 @@ test('empty sections open the same editor and save into the selected section', a
     await editor.getByLabel('Brand *').fill('Example')
     await editor.getByLabel('Model *').fill(section)
     await button('Save watch').click()
-    await expect(page.getByRole('combobox', { name: 'Section' })).toHaveValue(section.toLowerCase())
+    await expect(page.getByRole('link', { name: section + ' 1' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    )
+    const picker = page.getByRole('combobox', { name: 'Move watch to' })
+    await expect(picker.locator('option:checked')).toHaveText('Move to…')
+    await expect(picker.locator('option[value="' + section.toLowerCase() + '"]')).toHaveCount(0)
     await page.getByRole('link', { name: 'Back to ' + section }).click()
     await expect(page.locator('.card')).toHaveCount(1)
     await expect(button('Add watch')).toBeVisible()
@@ -674,7 +689,7 @@ test('cancelling the first watch confirms changes and leaves the section empty',
   page.once('dialog', (d) => d.accept())
   await editor.getByRole('button', { name: 'Cancel' }).click()
   await expect(editor).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
   await page.getByRole('button', { name: 'Add watch' }).click()
   await expect(editor.getByLabel('Brand *')).toHaveValue('')
   await expect(model).toHaveValue('')
@@ -717,15 +732,20 @@ test('the compact editor remembers custom choices across sections and stores exa
   const option = (name: string) => page.getByRole('option', { name, exact: true })
   const save = editor.getByRole('button', { name: 'Save watch' })
   const specs = editor.getByText('Specifications', { exact: true })
-  const ownership = editor.getByText('Ownership', { exact: true })
+  const ownership = editor.getByText('Purchase', { exact: true })
   const material = field('Case material')
   const brand = field('Brand *')
-  const seller = field('Seller')
-  const price = field('Purchase price')
+  const seller = field('Bought from')
+  const price = field('Price paid')
   await expect(editor.locator('[name]')).toHaveCount(15)
   await expect(editor.locator('[required]')).toHaveCount(2)
-  await expect(editor.locator('summary')).toHaveText(['Specifications', 'Ownership', 'Notes'])
-  await expect(editor.getByRole('combobox', { name: 'Section' })).toHaveCount(0)
+  await expect(editor.locator('summary')).toHaveText([
+    'Specifications',
+    'Purchase',
+    'Box and papers',
+    'Notes',
+  ])
+  await expect(editor.getByRole('combobox', { name: 'Move watch to' })).toHaveCount(0)
   await editor.getByLabel('Production year').fill('c. 1988')
   await page.screenshot({ scale: 'css', path: info.outputPath('editor.png') })
   await specs.click()
@@ -738,7 +758,7 @@ test('the compact editor remembers custom choices across sections and stores exa
   else await addMaterial.click()
   await expect(material).toHaveAttribute('aria-expanded', 'false')
   await expect(material).toHaveValue('Tantalum')
-  await field('Diameter (mm)').fill('30.5')
+  await field('Case diameter (mm)').fill('30.5')
   await field('Lug width (mm)').fill('16')
   await ownership.click()
   await price.fill('9.500,29')
@@ -747,6 +767,7 @@ test('the compact editor remembers custom choices across sections and stores exa
   await seller.press('Enter')
   await expect(seller).toHaveValue('House One')
   await field('Condition at purchase').selectOption('Like new')
+  await editor.getByText('Box and papers', { exact: true }).click()
   await field('Papers').scrollIntoViewIfNeeded()
   await page.screenshot({ scale: 'css', path: info.outputPath('ownership.png') })
   await save.click()
@@ -794,9 +815,9 @@ test('the compact editor remembers custom choices across sections and stores exa
 
 test('a price can be corrected, set to zero, edited and cleared', async ({ page, url }) => {
   await newWatch(page, url)
-  const price = page.getByLabel('Purchase price')
-  const ownership = page.locator('summary').filter({ hasText: 'Ownership' })
-  const edit = page.getByRole('button', { name: 'Edit', exact: true })
+  const price = page.getByLabel('Price paid')
+  const ownership = page.locator('summary').filter({ hasText: 'Purchase' })
+  const edit = page.getByRole('button', { name: 'Edit watch', exact: true })
   const update = page.getByRole('button', { name: 'Save changes' })
   await ownership.click()
   await price.fill('3,456')
@@ -842,14 +863,17 @@ test('archiving requires a save, validates dates and clears the sale only after 
   ).json()
   const path = url + '/watches/' + id
   await page.goto(path)
-  const section = page.getByRole('combobox', { name: 'Section' })
-  const sale = page.getByRole('dialog', { name: 'Archive watch' })
+  const section = page.getByRole('combobox', { name: 'Move watch to' })
+  const sale = page.getByRole('dialog', { name: 'Move Automatic to Archive?' })
   const date = sale.getByLabel('Sale date')
   const archive = sale.getByRole('button', { name: 'Archive watch' })
   await section.selectOption('archive')
   await expect(page).toHaveURL(path + '/archive')
   await sale.getByRole('button', { name: 'Cancel' }).click()
-  await expect(section).toHaveValue('collection')
+  await expect(page.getByRole('link', { name: 'Collection 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
   await section.selectOption('archive')
   await date.fill('2020-06-10')
   await archive.click()
@@ -860,7 +884,10 @@ test('archiving requires a save, validates dates and clears the sale only after 
   await expect(date).toHaveValue('2020-06-10')
   page.once('dialog', (d) => d.accept())
   await page.keyboard.press('Escape')
-  await expect(section).toHaveValue('collection')
+  await expect(page.getByRole('link', { name: 'Collection 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
   const list = async () => (await page.request.get(url + '/api/watches')).json()
   expect((await list())[0]).toMatchObject({ revision: 1, status: 'collection', sold: '' })
   await section.selectOption('archive')
@@ -871,13 +898,13 @@ test('archiving requires a save, validates dates and clears the sale only after 
   await page.screenshot({ path: info.outputPath('archive.png'), scale: 'css' })
   await archive.click()
   await expect(page).toHaveURL(path)
-  await expect(section).toHaveValue('archive')
+  await expect(page.getByRole('link', { name: 'Archive 1' })).toHaveAttribute('aria-current', 'location')
   await page.getByRole('link', { name: 'Home', exact: true }).click()
-  await expect(page.locator('.metrics')).toContainText('Owned now0')
-  await expect(page.locator('.metrics')).toContainText('Collection cost0,00 €')
-  await expect(page.locator('.metrics')).toContainText('Total paid1.590,29 €')
+  await expect(page.getByRole('heading', { name: 'No watches in Collection' })).toBeVisible()
+  await expect(page.getByText('Cost of watches you own').locator('..')).toContainText('0,00 €')
+  await expect(page.getByText('All purchases').locator('..')).toContainText('1.590,29 €')
   await expect(page.locator('.finances')).toContainText('−129,79 €')
-  await expect(page.locator('.finances')).toContainText('+129,79 €')
+  await expect(page.getByText('Gain on sales').locator('..')).toContainText('129,79 €')
   await expect(page.getByRole('slider', { name: 'Ownership period' })).toHaveAttribute(
     'aria-valuetext',
     '2023, 0 owned, 0 bought, 1 sold',
@@ -888,14 +915,14 @@ test('archiving requires a save, validates dates and clears the sale only after 
   await expect(page.getByText('First shop')).toBeVisible()
   await expect(page.getByText('Watch fair')).toBeVisible()
   await expect(page.getByText('1.720,08 €')).toBeVisible()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit watch', exact: true }).click()
   await expect(page.getByLabel('Sale date')).toHaveValue('2023-02-28')
   await page.getByLabel('Sale price').fill('0')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('0,00 €')).toBeVisible()
   page.once('dialog', (d) => d.dismiss())
   await section.selectOption('collection')
-  await expect(section).toHaveValue('archive')
+  await expect(page.getByRole('link', { name: 'Archive 1' })).toHaveAttribute('aria-current', 'location')
   expect((await list())[0]).toMatchObject({
     revision: 3,
     salePriceCents: 0,
@@ -904,7 +931,10 @@ test('archiving requires a save, validates dates and clears the sale only after 
   })
   page.once('dialog', (d) => d.accept())
   await section.selectOption('collection')
-  await expect(section).toHaveValue('collection')
+  await expect(page.getByRole('link', { name: 'Collection 1' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  )
   await expect(page.getByText('Watch fair')).toHaveCount(0)
   expect((await list())[0]).toMatchObject({
     revision: 4,
@@ -933,7 +963,7 @@ test('direct Archive entry and a conflicting sale edit keep the newer sale', asy
     soldVia: 'Auction',
     seller: '',
   })
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit watch', exact: true }).click()
   await page.getByLabel('Sale price').clear()
   const update = await page.request.put(url + '/api/watches/' + stored.id, {
     data: { ...stored, salePriceCents: 201 },
@@ -962,7 +992,7 @@ test('Home shows only owned history and finances, with interactive periods and p
   await add({ status: 'wishlist', model: 'Wish', priceCents: 987654321, acquired: '2010-03-24' })
   await page.goto(url)
   await expect(page).toHaveTitle('Home · Safe')
-  await expect(page.getByRole('heading', { name: 'Start your collection' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add your first watch' })).toBeVisible()
   await page.getByRole('button', { name: 'Add watch' }).click()
   await expect(page).toHaveURL(url + '/collection/new')
   await page.getByRole('button', { name: 'Cancel' }).click()
@@ -972,8 +1002,10 @@ test('Home shows only owned history and finances, with interactive periods and p
     brand: 'Arden',
     model: 'Classique',
     year: '1964',
+    diameter: 34.5,
     priceCents: 180029,
-    acquired: '2019-03-17',
+    reference: 'A-42',
+    acquired: '2026-09-17',
   })
   const photo = await page.request.post(url + '/api/watches/' + current.id + '/photos', {
     headers: { 'Content-Type': 'image/webp', 'If-Match': '1' },
@@ -985,18 +1017,41 @@ test('Home shows only owned history and finances, with interactive periods and p
     brand: 'North',
     model: 'Sector',
     year: '1938',
+    diameter: 32,
     priceCents: 77500,
     acquired: '2020-05-04',
     sold: '2024-06-05',
     salePriceCents: 62501,
   })
-  await add({ brand: 'Meridian', model: 'GMT', year: '1998', priceCents: 95000, acquired: '2021-08-16' })
-  await add({ brand: 'Meridian', model: 'Pilot', year: '2005', priceCents: 0, acquired: '2022-01-21' })
-  await add({ brand: 'North', model: 'Diver', year: '1977', priceCents: 220000, acquired: '2022-10-28' })
+  await add({
+    brand: 'Meridian',
+    model: 'GMT',
+    year: '1998',
+    diameter: 38,
+    priceCents: 95000,
+    acquired: '2021-08-16',
+  })
+  await add({
+    brand: 'Meridian',
+    model: 'Pilot',
+    year: '2005',
+    diameter: 39,
+    priceCents: 0,
+    acquired: '2022-01-21',
+  })
+  await add({
+    brand: 'North',
+    model: 'Diver',
+    year: '1977',
+    diameter: 41,
+    priceCents: 220000,
+    acquired: '2022-10-28',
+  })
   await add({
     brand: 'Arden',
     model: 'Chronograph',
     year: '1980',
+    diameter: 37,
     priceCents: 385050,
     acquired: '2023-02-14',
   })
@@ -1013,9 +1068,10 @@ test('Home shows only owned history and finances, with interactive periods and p
   await add({
     brand: 'Lumière',
     model: 'Régulateur',
-    year: '1985',
+    year: '1980s',
+    diameter: 35.5,
     priceCents: 112500,
-    acquired: '2026-06-04',
+    acquired: '2019-03-17',
   })
   const photos: string[] = []
   page.on('request', (req) => {
@@ -1023,29 +1079,56 @@ test('Home shows only owned history and finances, with interactive periods and p
   })
   await page.reload()
   const main = page.getByRole('main')
-  await expect(main.getByRole('heading', { name: 'Collection overview' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '7 watches from 5 brands' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  await expect(main.locator('img, .placeholder, .photo')).toHaveCount(0)
-  expect(photos).toEqual([])
+  const watches = main.getByRole('region', { name: 'Collection history' })
+  const thumbnail = watches.locator('img')
+  await expect(thumbnail).toHaveCount(1)
+  await thumbnail.evaluate((img: HTMLImageElement) => img.decode())
+  expect(photos).toHaveLength(1)
+  expect(photos[0]).toMatch(/\?size=thumb$/)
+  await expect(watches.getByRole('heading', { name: 'Latest purchase' })).toBeVisible()
+  await expect(watches.getByRole('link')).toHaveAccessibleName(
+    /^Arden Classique 1964 · Ref. A-42 Bought 17 Sep 2026$/i,
+  )
+  await expect(watches.locator('.balance')).toHaveText('7 watches as of 12 Oct 2026')
   const metrics = main.locator('.metrics')
-  await expect(metrics).toContainText('Owned now7')
-  await expect(metrics).toContainText('Average watch age36.1')
-  await expect(metrics).toContainText('Collection cost11.225,79 €')
-  await expect(metrics).toContainText('Total paid12.351,79 €')
-  const finances = main.getByRole('region', { name: 'Lifetime finances' })
+  const age = metrics.getByRole('button', { name: /Average age/ })
+  const diameter = metrics.getByRole('button', { name: /Average case diameter/ })
+  await expect(age).toContainText('≈ 36.1 years')
+  await age.click()
+  await expect(main.locator('#basis')).toHaveText(
+    'Age is measured from the year each watch was made. The watch from the 1980s counts as 1985.',
+  )
+  await diameter.click()
+  await expect(diameter).toContainText('37.5 mm')
+  await expect(main.locator('#basis')).toContainText('6 of 7 watches')
+  await diameter.click()
+  await expect(main.locator('#basis')).toBeHidden()
+  await expect(watches).not.toContainText('€')
+  const finances = main.getByRole('region', { name: 'Finances', exact: true })
+  await expect(finances.getByText('Cost of watches you own').locator('..')).toContainText('11.225,79 €')
+  await expect(finances.getByText('All purchases').locator('..')).toContainText('12.351,79 €')
   await expect(finances).toContainText('985,01 €')
   await expect(finances).toContainText('11.366,78 €')
-  await expect(finances).toContainText('−140,99 €')
+  await expect(finances.getByText('Loss on sales').locator('..')).toContainText('140,99 €')
+  await expect(finances.locator('.cashline')).toHaveText('2026 · 1.800,29 € in purchases')
   await expect(main).not.toContainText('Wish')
   const range = main.getByLabel('Chart range')
-  const line = main.getByRole('slider', { name: 'Ownership period' })
-  const cash = main.getByRole('slider', { name: 'Cash flow period' })
+  const line = watches.getByRole('slider', { name: 'Ownership period' })
+  const cash = finances.getByRole('slider', { name: 'Cash flow period' })
   await expect(range.getByRole('option')).toHaveCount(9)
   await expect(line).toHaveAttribute('aria-valuetext', '2026, 7 owned, 1 bought, 0 sold')
-  await page.screenshot({ path: info.outputPath('home.png'), scale: 'css', fullPage: true })
+  await page.mouse.move(0, 0)
+  await page.screenshot({
+    path: info.outputPath('home.png'),
+    scale: 'css',
+    fullPage: true,
+    animations: 'disabled',
+  })
   const position = { x: 10, y: 30 }
   if (info.project.name === 'phone') await line.tap({ position })
   else await line.click({ position })
@@ -1055,20 +1138,33 @@ test('Home shows only owned history and finances, with interactive periods and p
   await line.press('ArrowLeft')
   await expect(line).toHaveAttribute('aria-valuetext', '2024, 5 owned, 0 bought, 2 sold')
   await expect(cash).toHaveAttribute('aria-valuetext', /2024, purchases 0,00 €, sales 985,01 €/)
-  await expect(main.getByRole('definition').filter({ hasText: '-2' })).toBeVisible()
+  await expect(watches.getByRole('heading', { name: '2 watches sold' })).toBeVisible()
+  await expect(watches.locator('.balance')).toHaveText('5 watches at the end of 2024')
+  await expect(watches.locator('.activity strong')).toHaveText(['Moon', 'Sector'])
+  await expect(finances.locator('.cashline')).toHaveText('2024 · 985,01 € in sales')
   await range.selectOption('2024')
   await expect(line).toHaveAttribute('aria-valuetext', 'Sep 2024, 5 owned, 0 bought, 1 sold')
   await cash.press('ArrowLeft')
   await main.getByRole('button', { name: 'Previous period' }).click()
   await line.press('ArrowLeft')
   await expect(line).toHaveAttribute('aria-valuetext', 'Jun 2024, 6 owned, 0 bought, 1 sold')
-  await expect(main.locator('.activity')).toContainText('625,01 €')
+  await expect(main.locator('.activity')).toContainText('Sold 5 Jun 2024')
+  await expect(finances.locator('.cashline')).toHaveText('Jun 2024 · 625,01 € in sales')
   await main.getByRole('button', { name: 'Hide prices' }).click()
+  await expect(finances).toHaveCount(0)
+  await expect(watches).toBeVisible()
+  await expect(metrics).toContainText('37.5 mm')
   await expect(main).not.toContainText(/€|paid|cost|cash|finance|price[s]? known|proceeds|gain/i)
   await expect(cash).toHaveCount(0)
-  const link = main.getByRole('link', { name: /North Sector/ })
+  const link = main.getByRole('link', { name: /North Sector/i })
   await link.click()
   await expect(page).toHaveURL(url + '/watches/' + past.id)
+  await expect(main).not.toContainText(/€|Price paid|Sale price/)
+  await expect(main.getByText('5 Jun 2024')).toBeVisible()
+  await main.getByRole('button', { name: 'Show prices' }).click()
+  await expect(main.getByText('625,01 €')).toBeVisible()
+  await expect(main.getByText('775,00 €')).toBeVisible()
+  await main.getByRole('button', { name: 'Hide prices' }).click()
   await page.getByRole('link', { name: 'Back to Home' }).click()
   await expect(range).toHaveValue('2024')
   await expect(main.getByRole('button', { name: 'Show prices' })).toBeVisible()
@@ -1085,6 +1181,54 @@ test('Home shows only owned history and finances, with interactive periods and p
   await expect(finances).toBeVisible()
 })
 
+test('the ownership line and period selection follow elapsed days at New Year', async ({
+  page,
+  url,
+}, info) => {
+  await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
+  for (const acquired of ['2024-06-01', '2026-09-10']) {
+    await page.request.post(url + '/api/watches', {
+      data: { brand: 'Example', model: 'Field', priceCents: 500, acquired },
+    })
+  }
+  await page.goto(url)
+  const line = page.getByRole('slider', { name: 'Ownership period' })
+  const cash = page.getByRole('slider', { name: 'Cash flow period' })
+  await expect(page.locator('.metrics')).toContainText('Average case diameter—')
+  await expect(page.locator('.finances')).toContainText('10,00 €')
+  await expect(page.locator('.finances')).not.toContainText(/All purchases|Net spend|on sales/)
+  await expect(page.locator('.finances')).toContainText('No sales recorded.')
+  await page.getByRole('button', { name: /Average case diameter/ }).click()
+  await expect(page.getByText('No case diameters recorded.')).toBeVisible()
+  const box = (await line.boundingBox())!
+  await line.press('Home')
+  const position = { x: box.width * 0.9, y: 40 }
+  if (info.project.name === 'phone') await line.tap({ position })
+  else await line.click({ position })
+  await expect(line).toHaveAttribute('aria-valuetext', /2026, 2 owned/)
+  const marker = (await line.locator('.marker').boundingBox())!
+  expect((marker.x + marker.width / 2 - box.x) / box.width).toBeCloseTo(1096 / 1098, 3)
+
+  // Only two days of 2027 are visible. Its label remains a usable target.
+  const tick = line.getByText('2027')
+  if (info.project.name === 'phone') await tick.tap()
+  else await tick.click()
+  await expect(line).toHaveAttribute('aria-valuetext', '2027, 2 owned, 0 bought, 0 sold')
+  await expect(cash).toHaveAttribute('aria-valuetext', /2027, purchases/)
+  await expect(page.getByRole('heading', { name: 'No purchases or sales yet' })).toBeVisible()
+  await expect(page.locator('.balance')).toHaveText('2 watches as of 2 Jan 2027')
+  const selection = (await line.locator('.selection').boundingBox())!
+  expect(selection.width / box.width).toBeCloseTo(2 / 1098, 3)
+  const barSelection = (await cash.locator('.selection').boundingBox())!
+  expect(barSelection.width / (await cash.boundingBox())!.width).toBeCloseTo(1 / 4, 3)
+  await page.setViewportSize({ width: 320, height: 680 })
+  await expect(line.locator('.tick.active')).toHaveText('2027')
+  await expectNoHorizontalOverflow(page)
+  await line.press('ArrowLeft')
+  await expect(line).toHaveAttribute('aria-valuetext', /2026, 2 owned/)
+  await expectNoHorizontalOverflow(page)
+})
+
 test('incomplete history never fabricates ownership, including an archive-only catalogue', async ({
   page,
   url,
@@ -1095,20 +1239,119 @@ test('incomplete history never fabricates ownership, including an archive-only c
   await create({ status: 'archive', priceCents: 129 })
   await page.goto(url + '/index.html')
   await expect(page).toHaveURL(url + '/')
-  await expect(page.getByText('Owned now').locator('..')).toContainText('0')
-  await expect(page.getByText(/Add purchase dates to plot/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No watches in Collection' })).toBeVisible()
+  await expect(page.getByText(/Add purchase dates to see/)).toBeVisible()
   await expect(page.getByRole('slider', { name: 'Ownership period' })).toHaveCount(0)
   await expect(page.getByRole('slider', { name: 'Cash flow period' })).toHaveAttribute(
     'aria-valuetext',
     /sales 0,00 €/,
   )
-  await expect(page.locator('.finances')).toContainText('0 of 2 archived with both prices')
+  await expect(page.locator('.finances')).toContainText('Requires both purchase and sale prices.')
   await create({ acquired: '2021-05-23', year: 'c. 1950', priceCents: Number.MAX_SAFE_INTEGER })
   await create({ year: '1980' })
   await page.reload()
   await expect(page.locator('.history')).toContainText('1 of 4 watches')
-  await expect(page.locator('.metrics')).toContainText('1 of 2 years known')
+  await page.getByRole('button', { name: /Average age/ }).click()
+  await expect(page.locator('#basis')).toContainText('1 of 2 watches')
   await page.setViewportSize({ width: 320, height: 680 })
   await page.screenshot({ path: info.outputPath('partial.png'), scale: 'css', fullPage: true })
+  await expectNoHorizontalOverflow(page)
+})
+
+test('mixed activity distinguishes missing sale prices from a free purchase and links both events', async ({
+  page,
+  url,
+}, info) => {
+  await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
+  const sold = await (
+    await page.request.post(url + '/api/watches', {
+      data: {
+        brand: 'A',
+        model: 'Sector',
+        status: 'archive',
+        acquired: '2026-03-19',
+        sold: '2026-12-10',
+        priceCents: 500,
+      },
+    })
+  ).json()
+  await page.request.post(url + '/api/watches', {
+    data: {
+      brand: 'B',
+      model: 'Diver',
+      year: '1930s',
+      acquired: '2026-10-10',
+      priceCents: 0,
+    },
+  })
+  await page.goto(url)
+  const history = page.getByRole('region', { name: 'Collection history' })
+  const finances = page.getByRole('region', { name: 'Finances' })
+  await expect(page.getByRole('heading', { name: '1 watch from 1 brand' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Average age/ })).toContainText('≈ 92 years')
+  await expect(history.getByRole('heading', { name: '2 purchases and 1 sale' })).toBeVisible()
+  await expect(history.locator('.balance')).toHaveText('1 watch at the end of 2026')
+  await expect(history.locator('time')).toHaveText(['10 Dec 2026', '10 Oct 2026', '19 Mar 2026'])
+  await expect(finances.locator('.collection-cost dd')).toHaveText('0,00 €')
+  await expect(finances.locator('.net dd')).toHaveText('—')
+  await expect(finances.locator('.cashline')).toHaveText(
+    '2026 · 5,00 € in purchases · Sale price unknown',
+  )
+  await page.screenshot({ path: info.outputPath('mixed.png'), scale: 'css', fullPage: true })
+  const bought = history.getByRole('link', { name: /Sector Bought/i })
+  await bought.click()
+  await expect(page).toHaveURL(url + '/watches/' + sold.id)
+  await page.goBack()
+  await expect(bought).toBeFocused()
+  await history.getByLabel('Chart range').selectOption('2026')
+  await expect(finances.locator('.cashline')).toHaveText('Dec 2026 · Sale price unknown')
+  await history.getByRole('slider').press('ArrowLeft')
+  await expect(history.getByRole('heading', { name: 'No purchases or sales' })).toBeVisible()
+  await history.getByRole('slider').press('ArrowLeft')
+  await expect(finances.locator('.cashline')).toHaveText('Oct 2026 · 0,00 € in purchases')
+  await expect(history.getByRole('heading', { name: 'Latest purchase' })).toBeVisible()
+  await history.getByRole('slider').press('Home')
+  await history.getByRole('slider').press('ArrowRight')
+  await history.getByRole('slider').press('ArrowRight')
+  await expect(history.getByRole('heading', { name: '1 watch added' })).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+})
+
+test('a busy year keeps every watch reachable and restores the selected row', async ({
+  page,
+  url,
+}, info) => {
+  await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
+  for (let i = 0; i < 18; i++) {
+    await page.request.post(url + '/api/watches', {
+      data: {
+        brand: 'Brand ' + (i % 12),
+        model: i === 17 ? 'A'.repeat(200) : 'Model ' + i,
+        acquired: 2024 + Math.floor(i / 6) + '-09-' + (i + 10),
+        priceCents: 185400,
+        diameter: 35,
+        year: i % 2 ? '1930s' : '2000',
+      },
+    })
+  }
+  await page.goto(url)
+  await expect(page.getByRole('heading', { name: '18 watches from 12 brands' })).toBeVisible()
+  const activity = page.getByRole('region', { name: '6 watches added' })
+  const rows = activity.getByRole('link')
+  await expect(rows).toHaveCount(6)
+  await expect(rows.first()).toHaveAccessibleName(new RegExp('A'.repeat(200)))
+  await expect(rows.nth(1)).toBeInViewport()
+  await expect(page.locator('.finances')).not.toContainText('All purchases')
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: info.outputPath('busy.png'), scale: 'css', fullPage: true })
+  await rows.last().click()
+  await expect(page.getByRole('heading', { name: 'Model 12' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to Home' }).click()
+  await expect(rows.last()).toBeFocused()
+  await expect(rows.last()).toBeInViewport()
+  await page.setViewportSize({ width: 320, height: 680 })
+  await expectNoHorizontalOverflow(page)
+  await page.getByLabel('Chart range').selectOption('2026')
+  await expect(page.locator('.period output')).toHaveText('Sep 2026')
   await expectNoHorizontalOverflow(page)
 })

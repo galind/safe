@@ -1,5 +1,6 @@
 import type { Watch } from '../shared/model.ts'
 import { choiceKey } from '../shared/choices.ts'
+import { months } from './date.ts'
 
 // Each saved amount fits a safe integer. A lifetime sum need not.
 function total(amounts: (number | null)[]) {
@@ -27,15 +28,32 @@ function recorded(day: string, today: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day
 }
 
+function averageAge(watches: Watch[], currentYear: number) {
+  let totalAge = 0
+  let years = 0
+  let decades = 0
+  let estimatedYear: number | null = null
+  for (const watch of watches) {
+    const value = watch.year.trim()
+    const decade = /^[1-9]\d{2}0['’]?s$/i.test(value)
+    if (!decade && !/^[1-9]\d{3}$/.test(value)) continue
+    const year = decade ? Number(value.slice(0, 4)) + 5 : Number(value)
+    if (year > currentYear) continue
+    totalAge += currentYear - year
+    years++
+    if (decade) {
+      decades++
+      estimatedYear = decades === 1 ? year : null
+    }
+  }
+  return { age: years ? totalAge / years : null, years, decades, estimatedYear }
+}
+
 export function overview(watches: Watch[], today: string) {
   const owned = watches.filter((w) => w.status !== 'wishlist')
   const current = owned.filter((w) => w.status === 'collection')
   const archive = owned.filter((w) => w.status === 'archive')
-  const year = Number(today.slice(0, 4))
-  const ages = current
-    .map((w) => w.year.trim())
-    .filter((y) => /^[1-9]\d{3}$/.test(y) && Number(y) <= year)
-    .map((y) => year - Number(y))
+  const diameters = current.map((w) => w.diameter).filter((mm) => mm !== null)
   const paid = total(owned.map((w) => w.priceCents))
   const proceeds = total(archive.map((w) => w.salePriceCents))
   const realized = total(
@@ -62,8 +80,9 @@ export function overview(watches: Watch[], today: string) {
   return {
     count: current.length,
     brands: new Set(current.map((w) => choiceKey(w.brand))).size,
-    age: ages.length ? ages.reduce((a, b) => a + b, 0) / ages.length : null,
-    years: ages.length,
+    ...averageAge(current, Number(today.slice(0, 4))),
+    diameter: diameters.length ? diameters.reduce((sum, mm) => sum + mm, 0) / diameters.length : null,
+    measured: diameters.length,
     retained: total(current.map((w) => w.priceCents)),
     paid,
     proceeds,
@@ -75,11 +94,9 @@ export function overview(watches: Watch[], today: string) {
   }
 }
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const dayMs = 86400000
 
-// All years are grouped by year. Selecting a year gives month-by-month detail.
-// Each bucket has equal space, with the final bucket ending today.
+// Group by year or, within a single year, by month.
 export function timeline(events: Transaction[], today: string, year: number | null) {
   const thisYear = Number(today.slice(0, 4))
   const firstYear = Number(events[0]?.day.slice(0, 4) ?? thisYear)
@@ -110,24 +127,29 @@ export function timeline(events: Transaction[], today: string, year: number | nu
   }
   const opening = owned
   const steps: { x: number; owned: number }[] = []
+  // Use the same fraction of elapsed calendar days for steps and period boundaries.
+  // The exclusive end includes today, even on January 1.
+  const origin = bins[0].start
   const end =
     year === null || year === thisYear
       ? Date.parse(today) + dayMs
       : Date.parse(String(year + 1).padStart(4, '0') + '-01-01')
+  const position = (date: number) => (date - origin) / (end - origin)
   const periods = bins.map(({ label, name, start, events }, i) => {
-    const duration = (bins[i + 1]?.start ?? end) - start
     const purchases = events.filter((e) => e.kind === 'purchase')
     const sales = events.filter((e) => e.kind === 'sale')
     // Resolve each day together so same-day trades have no invented intraday peak.
     for (const [j, event] of events.entries()) {
       if (event.tracked) owned += event.kind === 'purchase' ? 1 : -1
       if (events[j + 1]?.day !== event.day && owned !== (steps.at(-1)?.owned ?? opening)) {
-        steps.push({ x: i + (Date.parse(event.day) - start) / duration, owned })
+        steps.push({ x: position(Date.parse(event.day)), owned })
       }
     }
     return {
       name,
       label,
+      start: position(start),
+      end: position(bins[i + 1]?.start ?? end),
       events,
       owned,
       paid: total(purchases.map((e) => e.watch.priceCents)),
