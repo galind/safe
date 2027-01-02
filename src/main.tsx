@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Archive, Bookmark, ChevronLeft, Plus, Search, WatchIcon, X } from 'lucide-react'
 import { sectionKeys, sections, type Watch, type Section, type WatchInput } from '../shared/model.ts'
@@ -6,6 +6,7 @@ import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
 import { Details, DrawerNumber, Editor } from './Record.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
+import { useNavigation } from './navigation.ts'
 import './style.css'
 
 const emptySections = {
@@ -61,32 +62,40 @@ function matches(w: Watch, q: string | null) {
     .every((t) => text.includes(fold(t)))
 }
 
-type Panel = { mode: 'view' | 'edit'; id: string } | { mode: 'add'; token: string }
-
 function App() {
   const [watches, setWatches] = useState<Watch[]>([])
   const choices = useMemo(() => suggestions(watches), [watches])
-  const [section, show] = useState<Section>('collection')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [query, setQuery] = useState<string | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const [panel, setPanel] = useState<Panel | null>(null)
-  const viewing = panel?.mode === 'view'
-  const editing = panel?.mode === 'add' || panel?.mode === 'edit'
-  const searching = query !== null && !viewing
   const lastDrawer = useRef('')
-  const back = useRef<HTMLButtonElement>(null)
+  const back = useRef<HTMLAnchorElement>(null)
   const [busy, lock] = useState(false)
   const [problem, setProblem] = useState<{ text: string; conflict?: boolean }>()
   const conflict = !!problem?.conflict
-  const watch = panel && panel.mode !== 'add' ? watches.find((w) => w.id === panel.id) : undefined
+  const [notice, announce] = useState('')
+  const { route, path, from, query, go, link, setQuery, setDirty, canLeave } = useNavigation(
+    busy,
+    () => {
+      if (conflict) void refresh()
+      announce('')
+      setProblem(undefined)
+    },
+  )
+  const watch = 'id' in route ? watches.find((w) => w.id === route.id) : undefined
+  const section = 'section' in route ? route.section : (watch?.status ?? 'collection')
+  const listPath = '/' + section
+  const viewing = route.mode === 'view'
+  const photo = viewing ? route.photo : undefined
+  const missing = 'id' in route && !watch
+  const missingPhoto = !!(photo && watch && !watch.photos.includes(photo))
+  const editing = route.mode === 'add' || route.mode === 'edit'
+  const searching = query !== null && route.mode === 'list'
   const error =
     conflict && watch
       ? 'This watch changed elsewhere. Return to the list to reload it.'
       : (problem?.text ?? '')
-  const [notice, announce] = useState('')
   const inSection = watches.filter((w) => w.status === section)
   const results = inSection
     .map((watch, index) => ({ watch, position: index + 1 }))
@@ -112,25 +121,36 @@ function App() {
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    if (viewing) {
+    let title: string = sections[section]
+    if (missing) title = 'Watch not found'
+    else if (missingPhoto) title = 'Photo not found'
+    else if (watch) title = (editing ? 'Edit ' : '') + watch.brand + ' ' + watch.model
+    else if (editing) title = 'Add watch · ' + title
+    document.title = loading || loadError ? 'Safe · Watch collection' : title + ' · Safe'
+  }, [watch, section, missing, missingPhoto, editing, loading, loadError])
+  useLayoutEffect(() => {
+    if (loading || loadError || editing) return
+    if (route.mode === 'view') {
       window.scrollTo(0, 0)
       back.current?.focus({ preventScroll: true })
-      lastDrawer.current = panel.id
-    } else if (!editing && lastDrawer.current) {
-      document.getElementById('drawer-' + lastDrawer.current)?.focus()
-      lastDrawer.current = ''
-    }
-  }, [panel])
-  useEffect(() => {
-    if (searching) search.current?.focus()
-  }, [searching])
-  const key = useEffectEvent((e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || editing) return
-    if (viewing) {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) cancel()
+      lastDrawer.current = route.id
       return
     }
-    if (!inSection.length) return
+    const drawer = document.getElementById('drawer-' + lastDrawer.current)
+    lastDrawer.current = ''
+    if (drawer) drawer.focus()
+    else if (searching) search.current?.focus()
+  }, [watch?.id, viewing, editing, missingPhoto, loading, loadError, searching])
+  const key = useEffectEvent((e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || busy || loading || loadError) return
+    if (viewing || missing) {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        if (missingPhoto) showPhoto()
+        else go(listPath, 'back')
+      }
+      return
+    }
+    if (editing || !inSection.length) return
     if (e.key === '/' && !searching) {
       e.preventDefault()
       setQuery('')
@@ -144,32 +164,22 @@ function App() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  function open(next: Panel | null) {
-    announce('')
-    setProblem(undefined)
-    setPanel(next)
-  }
   function addWatch() {
-    // Keep one save key for the lifetime of the editor, including any retries.
-    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-      b.toString(16).padStart(2, '0'),
-    ).join('')
-    open({ mode: 'add', token })
+    go(listPath + '/new')
+  }
+  function showPhoto(id?: string) {
+    if (!watch) return
+    const detail = '/watches/' + watch.id
+    if (id) go(detail + '/photos/' + id, photo ? 'replace' : 'push')
+    else go(detail, 'back')
   }
   function cancel() {
-    if (busy) return
-    if (conflict) {
-      setQuery(null)
-      open(null)
-      void refresh()
-      return
-    }
-    if (panel?.mode === 'edit') open({ mode: 'view', id: panel.id })
-    else open(null)
+    if (!canLeave()) return
+    if (conflict) go(listPath, 'back')
+    else if (watch) go('/watches/' + watch.id, 'back')
+    else go(from ?? listPath, 'back')
   }
   function remember(w: Watch) {
-    show(w.status)
-    if (w.status !== section || !matches(w, query)) setQuery(null)
     setWatches((old) =>
       old.some((b) => b.id === w.id) ? old.map((b) => (b.id === w.id ? w : b)) : [w, ...old],
     )
@@ -211,14 +221,14 @@ function App() {
       }
     }
   }
-  function save(input: WatchInput, files: File[]) {
+  function save(input: WatchInput, files: File[], token?: string) {
     void write(async () => {
       let updated: Watch
-      if (panel?.mode === 'add') updated = await api.create(input, panel.token)
+      if (token) updated = await api.create(input, token)
       else if (watch) updated = await api.update(watch, input)
       else return
       remember(updated)
-      open({ mode: 'view', id: updated.id })
+      go('/watches/' + updated.id, watch ? 'back' : 'replace')
       await upload(updated, files)
     })
   }
@@ -234,8 +244,7 @@ function App() {
       void write(async () => {
         await api.remove(w)
         setWatches((old) => old.filter((item) => item.id !== w.id))
-        open(null)
-        setQuery(null)
+        go(listPath, 'replace')
         announce('Watch deleted')
       })
     }
@@ -244,29 +253,25 @@ function App() {
     <>
       <header className="mast">
         <div className="wrap">
-          <div className="brand">
+          <a className="brand" {...link('/collection')}>
             <img alt="" src="/safe.svg" />
             Safe
-          </div>
+          </a>
           <nav aria-label="Watch sections">
             {sectionKeys.map((s) => (
-              <button
+              <a
                 key={s}
-                aria-pressed={section === s}
-                disabled={busy}
-                onClick={() => {
-                  if (conflict) cancel()
-                  else open(null)
-                  show(s)
-                  setQuery(null)
-                }}
+                {...link('/' + s)}
+                aria-current={
+                  !missing && section === s ? (route.mode === 'list' ? 'page' : 'location') : undefined
+                }
               >
                 {sections[s]}
                 <span>{watches.filter((w) => w.status === s).length}</span>
-              </button>
+              </a>
             ))}
           </nav>
-          {inSection.length > 0 && (
+          {!missing && inSection.length > 0 && (
             <div className="actions">
               <button
                 ref={trigger}
@@ -276,8 +281,10 @@ function App() {
                 disabled={busy || conflict}
                 aria-expanded={searching}
                 onClick={() => {
-                  if (viewing) open(null)
-                  setQuery(searching ? null : (query ?? ''))
+                  if (viewing) {
+                    lastDrawer.current = ''
+                    go(listPath, 'push', '')
+                  } else setQuery(searching ? null : '')
                 }}
               >
                 <Search />
@@ -329,18 +336,25 @@ function App() {
               Retry
             </button>
           </div>
+        ) : missing || missingPhoto ? (
+          <div className="center">
+            <h1>{watch ? 'Photo not found' : 'Watch not found'}</h1>
+            <p>Check the link. The {watch ? 'photo' : 'watch'} may have been deleted.</p>
+            <a className="outline" {...link(watch ? '/watches/' + watch.id : '/collection', 'back')}>
+              {watch ? 'Back to watch' : 'Go to Collection'}
+            </a>
+          </div>
         ) : viewing && watch ? (
           <section aria-labelledby="record-title">
-            <button
+            <a
               ref={back}
               className="back"
-              onClick={cancel}
-              disabled={busy}
+              {...link(listPath, 'back')}
               aria-label={'Back to ' + sections[section]}
             >
               <ChevronLeft />
               {sections[section]}
-            </button>
+            </a>
             <div className="record">
               <div className="content">
                 {error && <p role="alert">{error}</p>}
@@ -350,7 +364,10 @@ function App() {
                   </p>
                 )}
                 <Gallery
+                  key={watch.id}
                   watch={watch}
+                  expanded={photo}
+                  showPhoto={showPhoto}
                   busy={busy || conflict}
                   change={change}
                   upload={(files) => void write(() => upload(watch, files))}
@@ -360,7 +377,7 @@ function App() {
               <Details
                 watch={watch}
                 busy={busy || conflict}
-                edit={() => open({ mode: 'edit', id: watch.id })}
+                edit={() => go(path + '/edit')}
                 remove={() => remove(watch)}
                 move={(status) => change(() => api.update(watch, { ...watch, status }))}
               />
@@ -380,11 +397,7 @@ function App() {
           <ul aria-label={sections[section]} className="grid">
             {results.map(({ watch: w, position }) => (
               <li key={w.id}>
-                <button
-                  id={'drawer-' + w.id}
-                  className="card"
-                  onClick={() => open({ mode: 'view', id: w.id })}
-                >
+                <a id={'drawer-' + w.id} className="card" {...link('/watches/' + w.id)}>
                   <span className="photo">
                     <Portrait watch={w} thumbnail />
                   </span>
@@ -398,7 +411,7 @@ function App() {
                       <span>{w.year || '—'}</span>
                     </span>
                   </span>
-                </button>
+                </a>
               </li>
             ))}
           </ul>
@@ -409,8 +422,10 @@ function App() {
           {notice}
         </p>
       )}
-      {editing && (
+      {editing && !loading && !loadError && !missing && (
         <Editor
+          key={path}
+          setDirty={setDirty}
           suggestions={choices}
           original={watch}
           section={section}

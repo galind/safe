@@ -27,6 +27,9 @@ docker compose up -d --no-build --wait
 
 ## Use the catalogue
 
+- Bookmark a section at `/collection`, `/wishlist` or `/archive`. Open a watch in a new tab or copy its `/watches/<id>` link. The link still works when you rename the watch or move it to another section.
+- Back and Forward remember your place, including the search on each list. Search text stays out of copied links. From a full-size photo, Back returns to the watch in one step, even after you browse several photos.
+- Add and edit forms have their own paths, such as `/wishlist/new` and `/watches/<id>/edit`. Reopening a link starts with a blank form or the last saved details. Unsaved changes and pending uploads are local to the open form.
 - Choose **Collection**, **Wishlist** or **Archive**. Use the add button in the center of an empty section or **Add watch** in the header. Each watch starts in the selected section. Only brand and model are required. To move a watch, open its details and change the section.
 - Each section numbers its drawers from newest to oldest. A number marks a position in the section and stays the same while you search.
 - Add a reference and production year if known. **Specifications** contains case material, diameter and lug width. **Ownership** contains purchase date, price, seller, serial number, condition at purchase, box and papers. Use **Notes** for provenance and other details.

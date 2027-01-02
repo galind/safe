@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Camera,
   Check,
@@ -112,19 +112,31 @@ export function Preview({ file, remove }: { file: File; remove: () => void }) {
 
 type GalleryProps = {
   watch: Watch
+  expanded?: string
+  showPhoto: (id?: string) => void
   busy: boolean
   change: (action: () => Promise<Watch>) => void
   upload: (files: File[]) => void
   warn: (reason: string) => void
 }
 
-export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
+export function Gallery({ watch, expanded, showPhoto, busy, change, upload, warn }: GalleryProps) {
   const { photos } = watch
   const viewer = useRef<HTMLDialogElement>(null)
-  const [chosen, setChosen] = useState<string>()
-  const id = chosen && photos.includes(chosen) ? chosen : photos[0]
+  const [chosen, setChosen] = useState(expanded)
+  const id = expanded ?? (chosen && photos.includes(chosen) ? chosen : photos[0])
   const index = photos.indexOf(id)
-  const move = (n: number) => setChosen(photos[(index + n + photos.length) % photos.length])
+  useLayoutEffect(() => {
+    if (expanded) {
+      setChosen(expanded)
+      if (!viewer.current?.open) viewer.current?.showModal()
+    } else viewer.current?.close()
+  }, [expanded])
+  function move(n: number) {
+    const next = photos[(index + n + photos.length) % photos.length]
+    if (expanded) showPhoto(next)
+    else setChosen(next)
+  }
   const picker = (
     <PhotoPicker
       count={photos.length}
@@ -153,7 +165,8 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
           <button
             className="enlarge"
             aria-label="View full photo"
-            onClick={() => viewer.current?.showModal()}
+            disabled={busy}
+            onClick={() => showPhoto(id)}
           >
             <Portrait watch={watch} id={id} />
             <Expand />
@@ -208,20 +221,20 @@ export function Gallery({ watch, busy, change, upload, warn }: GalleryProps) {
           aria-label="Full photo"
           ref={viewer}
           className="viewer"
+          onCancel={(e) => {
+            e.preventDefault()
+            showPhoto()
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight') move(1)
             if (e.key === 'ArrowLeft') move(-1)
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) viewer.current?.close()
+            if (e.target === e.currentTarget) showPhoto()
           }}
         >
           <Portrait watch={watch} id={id} />
-          <button
-            className="icon close"
-            aria-label="Close photo"
-            onClick={() => viewer.current?.close()}
-          >
+          <button className="icon close" aria-label="Close photo" onClick={() => showPhoto()}>
             <X />
           </button>
           {controls}

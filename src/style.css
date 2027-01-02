@@ -39,6 +39,10 @@ fieldset {
 body {
   min-width: 300px;
 }
+a {
+  color: inherit;
+  text-decoration: none;
+}
 body:has(dialog[open]) {
   overflow: hidden;
 }
@@ -52,13 +56,15 @@ summary {
   min-width: 0;
 }
 button,
+a,
 summary,
 select {
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-button {
+button,
+:where(a:not(.brand)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -71,11 +77,13 @@ button {
   min-height: 44px;
 }
 button:disabled,
+a[aria-disabled='true'],
 select:disabled {
   opacity: 0.55;
   cursor: default;
 }
 button,
+a,
 select {
   transition:
     color 0.18s,
@@ -83,6 +91,7 @@ select {
     border-color 0.18s;
 }
 button svg,
+a svg,
 summary svg,
 .select-wrap svg,
 .cover-mark svg,
@@ -93,6 +102,7 @@ summary svg,
   stroke-width: 1.65;
 }
 button:focus-visible,
+a:focus-visible,
 summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -206,7 +216,7 @@ nav {
   align-self: stretch;
   gap: clamp(20px, 2.6vw, 36px);
 }
-nav button {
+nav a {
   position: relative;
   align-self: stretch;
   color: var(--sub);
@@ -216,11 +226,11 @@ nav button {
 nav span {
   font: normal 0.85em var(--mono);
 }
-nav button[aria-pressed='true'] {
+nav a[aria-current] {
   color: var(--ink);
   font-weight: 600;
 }
-nav button[aria-pressed='true']:after {
+nav a[aria-current]:after {
   content: '';
   position: absolute;
   inset: auto 0 -1px;
@@ -881,7 +891,8 @@ footer [role='alert'] {
   width: 100%;
 }
 @media (hover: hover) {
-  button:enabled:not(.card):hover,
+  button:enabled:hover,
+  a:not(.card, [aria-disabled]):hover,
   summary:hover {
     color: var(--accent);
   }
@@ -890,6 +901,7 @@ footer [role='alert'] {
     color: var(--background);
   }
   .outline:enabled:hover,
+  a.outline:hover,
   select:enabled:hover,
   .card:hover {
     border-color: var(--accent);
@@ -934,7 +946,7 @@ footer [role='alert'] {
     gap: 10px;
     min-height: 44px;
   }
-  nav button {
+  nav a {
     gap: 4px;
   }
   main.wrap {

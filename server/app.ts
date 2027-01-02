@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import express, { type ErrorRequestHandler, type Request } from 'express'
 import { z } from 'zod'
 import { fields, limits, photoTypes, sectionKeys, type Field } from '../shared/model.ts'
+import { routeFor } from '../shared/routes.ts'
 import { openCatalogue } from './catalogue.ts'
 import { RequestError } from './errors.ts'
 import { normalizePhoto } from './photos.ts'
@@ -186,7 +187,12 @@ export function createApp(dataDir: string, appOrigin = '') {
     res.status(404).json({ error: 'API route not found.' })
   })
   app.use('/api', api)
-  app.use(express.static(resolve(import.meta.dirname, '../dist')))
+  const dist = resolve(import.meta.dirname, '../dist')
+  app.use(express.static(dist))
+  app.get(/.*/, (req, res, next) => {
+    if (!routeFor(req.path)) return next()
+    res.sendFile('index.html', { root: dist })
+  })
   app.use((_req, res) => {
     res.status(404).end()
   })
