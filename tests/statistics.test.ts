@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { blankWatch, type Watch } from '../shared/model.ts'
 import { euroAmount } from '../shared/price.ts'
 import { overview, timeline } from '../src/statistics.ts'
+import { collectionBreakdown, purchaseBreakdown } from '../src/breakdowns.ts'
 
 const today = '2026-03-16'
 function watch(input: Partial<Watch>): Watch {
@@ -61,6 +62,112 @@ test('average diameter only uses recorded measurements from the current collecti
   const stats = overview([...watches, watch({ diameter: 30.5 }), watch({ diameter: 37 })], today)
   assert.equal(stats.diameter, 33.75)
   assert.equal(stats.measured, 2)
+})
+
+test('purchase milestones use dated purchases over the last twelve months, including archived watches', () => {
+  const stats = overview(
+    [
+      watch({ status: 'wishlist', acquired: '2019-10-10' }),
+      watch({ acquired: '2025-03-16' }),
+      watch({ acquired: '2025-03-17' }),
+      watch({ status: 'archive', acquired: '2025-10-20', sold: '2025-10-21' }),
+      watch({ acquired: today }),
+      watch({ acquired: '2026-03-17' }),
+      watch({}),
+    ],
+    today,
+  )
+  assert.equal(stats.firstPurchase, '2025-03-16')
+  assert.equal(stats.recentPurchases, 3)
+})
+
+test('breakdowns group only current records, normalize names and preserve gaps and exact measurements', () => {
+  const stats = overview(
+    [
+      watch({
+        brand: 'A  & B',
+        year: '1930s',
+        material: 'Yellow gold',
+        diameter: 25.9,
+        lugWidth: 17.5,
+        box: 'No',
+      }),
+      watch({
+        brand: 'a & b',
+        year: '1959',
+        material: 'yellow  Gold',
+        diameter: 28,
+        lugWidth: 17.5,
+        papers: 'Original',
+      }),
+      watch({ brand: 'C', year: '1950', diameter: 29.99, condition: 'Excellent' }),
+      watch({ brand: 'D', year: 'c. 1950', diameter: 44 }),
+      watch({ brand: 'D', year: '2030' }),
+      watch({ status: 'archive', year: '1960', diameter: 30, material: 'Silver' }),
+      watch({ status: 'wishlist', year: '1920', diameter: 20, lugWidth: 20 }),
+    ],
+    today,
+  )
+  const data = collectionBreakdown(stats.current, 2026)
+  const counts = (groups: { label: string; watches: Watch[] }[]) =>
+    groups.map((group) => [group.label, group.watches.length])
+  assert.deepEqual(counts(data.brands), [
+    ['A & B', 2],
+    ['D', 2],
+    ['C', 1],
+  ])
+  assert.deepEqual(counts(data.materials), [['Yellow gold', 2]])
+  assert.deepEqual(counts(data.widths), [['17.5 mm', 2]])
+  assert.deepEqual(counts(data.decades), [
+    ['1930s', 1],
+    ['1940s', 0],
+    ['1950s', 2],
+  ])
+  assert.deepEqual(counts(data.diameters.filter((group) => group.watches.length)), [
+    ['Under 26 mm', 1],
+    ['28 mm to under 30 mm', 2],
+    ['44 mm and up', 1],
+  ])
+  assert.deepEqual(counts(data.conditions), [['Excellent', 1]])
+  assert.deepEqual(counts(data.boxes), [['No', 1]])
+  assert.deepEqual(counts(data.papers), [['Original', 1]])
+  assert.deepEqual(collectionBreakdown([watch({})], 2026).diameters, [])
+})
+
+test('price distributions keep gifts, omit unknowns and round means and medians to the nearest cent', () => {
+  const stats = overview(
+    [
+      watch({ brand: 'A', priceCents: 0 }),
+      watch({ brand: 'a', priceCents: 50000 }),
+      watch({ brand: 'B', priceCents: 49999 }),
+      watch({ brand: 'B', priceCents: 2000000 }),
+      watch({ brand: 'C' }),
+      watch({ status: 'archive', priceCents: 1 }),
+      watch({ status: 'wishlist', priceCents: 99 }),
+    ],
+    today,
+  )
+  const data = purchaseBreakdown(stats.current)
+  assert.deepEqual(
+    data.brands.map(({ label, cents }) => [label, cents]),
+    [
+      ['B', 2049999n],
+      ['A', 50000n],
+    ],
+  )
+  assert.equal(data.average, 525000n)
+  assert.equal(data.median, 50000n)
+  assert.deepEqual(
+    data.prices.map((bin) => bin.watches.length),
+    [2, 1, 0, 0, 0, 0, 0, 1],
+  )
+  const unknown = purchaseBreakdown([watch({})])
+  assert.deepEqual(unknown, { average: null, median: null, prices: [], brands: [] })
+  const max = Number.MAX_SAFE_INTEGER
+  const large = purchaseBreakdown([max, max - 1, max].map((priceCents) => watch({ priceCents })))
+  assert.equal(large.average, BigInt(max))
+  assert.equal(large.median, BigInt(max))
+  assert.equal(large.brands[0].cents, 3n * BigInt(max) - 1n)
 })
 
 test('average age uses the middle year of a decade without changing the saved year', () => {

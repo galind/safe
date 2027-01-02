@@ -3,8 +3,10 @@ import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Info } from 'luci
 import type { Watch } from '../shared/model.ts'
 import { euroAmount } from '../shared/price.ts'
 import type { useNavigation } from './navigation.ts'
-import { displayDate, today } from './date.ts'
+import { displayDate, months, today } from './date.ts'
 import { overview, timeline, type Period, type Total } from './statistics.ts'
+import { collectionBreakdown, purchaseBreakdown } from './breakdowns.ts'
+import { Breakdown } from './Breakdown.tsx'
 import { Chart } from './Chart.tsx'
 import { Portrait } from './Photos.tsx'
 import { WatchLabel } from './Record.tsx'
@@ -65,19 +67,35 @@ function WatchSummary({ stats, priceToggle }: { stats: Stats; priceToggle: React
               aria-expanded={basis === 'age'}
               onClick={() => setBasis(basis === 'age' ? undefined : 'age')}
             >
-              Average age
+              <span>
+                Average age
+                <Info />
+              </span>
               <b>{roundedAge === null ? '—' : (decades ? '≈ ' : '') + plural(roundedAge, 'year')}</b>
-              <Info />
             </button>
             <button
               aria-controls="basis"
               aria-expanded={basis === 'diameter'}
               onClick={() => setBasis(basis === 'diameter' ? undefined : 'diameter')}
             >
-              Average case diameter
+              <span>
+                Average case diameter
+                <Info />
+              </span>
               <b>{diameter === null ? '—' : Number(diameter.toFixed(1)) + ' mm'}</b>
-              <Info />
             </button>
+            {stats.firstPurchase && (
+              <>
+                <div>
+                  <span>First purchase</span>
+                  <b>{displayDate(stats.firstPurchase)}</b>
+                </div>
+                <div>
+                  <span>Bought in last 12 months</span>
+                  <b>{plural(stats.recentPurchases, 'watch')}</b>
+                </div>
+              </>
+            )}
           </div>
           <p id="basis" className="annotation" hidden={!basis}>
             {basis === 'age' ? ageBasis + estimate : diameterBasis}
@@ -88,7 +106,13 @@ function WatchSummary({ stats, priceToggle }: { stats: Stats; priceToggle: React
   )
 }
 
-function FinanceSummary({ stats }: { stats: Stats }) {
+function FinanceSummary({
+  stats,
+  costs,
+}: {
+  stats: Stats
+  costs: ReturnType<typeof purchaseBreakdown>
+}) {
   const { retained, paid, proceeds, realized, net } = stats
   const result = realized.cents
   const loss = result !== null && result < 0n
@@ -102,6 +126,18 @@ function FinanceSummary({ stats }: { stats: Stats }) {
             {coverage(retained)}
           </dd>
         </div>
+        {retained.known > 1 && (
+          <>
+            <div>
+              <dt>Average price paid</dt>
+              <dd>{money(costs.average)}</dd>
+            </div>
+            <div>
+              <dt>Median price paid</dt>
+              <dd>{money(costs.median)}</dd>
+            </div>
+          </>
+        )}
         {proceeds.count > 0 && (
           <>
             <div>
@@ -216,6 +252,93 @@ function cashSummary(period: Period) {
     .join(' · ')
 }
 
+function ActivityCalendar({
+  data,
+  index,
+  year,
+  select,
+}: {
+  data: ReturnType<typeof timeline>
+  index: number
+  year: number | null
+  select: DashboardProps['select']
+}) {
+  const activeYear = year ?? data.firstYear + index
+  const events = year ? data.periods.flatMap((period) => period.events) : data.periods[index].events
+  const byMonth = Map.groupBy(events, (event) => Number(event.day.slice(5, 7)) - 1)
+  const peak = Math.max(1, ...Array.from(byMonth.values(), (month) => month.length))
+  return (
+    <div className="calendar" role="group" aria-label={'Monthly activity in ' + activeYear}>
+      <div className="dash-heading">
+        <span>{activeYear} activity</span>
+        <span>
+          {plural(events.filter((event) => event.kind === 'purchase').length, 'purchase')} ·{' '}
+          {plural(events.filter((event) => event.kind === 'sale').length, 'sale')}
+        </span>
+      </div>
+      <div>
+        {months.map((label, i) => {
+          const month = byMonth.get(i) ?? []
+          const bought = month.filter((event) => event.kind === 'purchase').length
+          const period = label + ' ' + activeYear
+          const description =
+            period + ' · ' + plural(bought, 'purchase') + ' · ' + plural(month.length - bought, 'sale')
+          return (
+            <button
+              key={label}
+              disabled={!month.length}
+              aria-label={description}
+              title={description}
+              aria-pressed={year !== null && index === i}
+              onClick={() => select({ year: activeYear, period })}
+            >
+              <span
+                style={
+                  month.length
+                    ? { background: 'rgb(255 136 90 / ' + (0.56 + (0.44 * month.length) / peak) + ')' }
+                    : undefined
+                }
+              >
+                {month.length || ''}
+              </span>
+              {label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function CollectionProfile({ stats, year, link }: { stats: Stats; year: number; link: Link }) {
+  const profile = useMemo(() => collectionBreakdown(stats.current, year), [stats, year])
+  const shared = { total: stats.count, link }
+  return (
+    <section className="profile" aria-labelledby="profile-title">
+      <div className="dash-heading">
+        <h2 id="profile-title">Collection breakdown</h2>
+        <span>Currently owned</span>
+      </div>
+      <div className="breakdowns">
+        <Breakdown {...shared} title="Brands" groups={profile.brands} />
+        <Breakdown {...shared} title="Production decade" kind="columns" groups={profile.decades} />
+        <Breakdown {...shared} title="Case material" kind="ring" groups={profile.materials} />
+        <Breakdown
+          {...shared}
+          title="Case diameter"
+          kind="columns"
+          unit="mm"
+          groups={profile.diameters}
+        />
+        <Breakdown {...shared} title="Lug width" groups={profile.widths} />
+        <Breakdown {...shared} title="Condition at purchase" groups={profile.conditions} />
+        <Breakdown {...shared} title="Box" groups={profile.boxes} />
+        <Breakdown {...shared} title="Papers" groups={profile.papers} />
+      </div>
+    </section>
+  )
+}
+
 type DashboardProps = {
   watches: Watch[]
   link: Link
@@ -228,6 +351,7 @@ type DashboardProps = {
 export function Dashboard({ watches, link, selection, select, prices, priceToggle }: DashboardProps) {
   const day = today()
   const stats = useMemo(() => overview(watches, day), [watches, day])
+  const costs = useMemo(() => (prices ? purchaseBreakdown(stats.current) : null), [prices, stats])
   const thisYear = Number(day.slice(0, 4))
   const firstYear = Number(stats.events[0]?.day.slice(0, 4) ?? thisYear)
   const year =
@@ -309,6 +433,7 @@ export function Dashboard({ watches, link, selection, select, prices, priceToggl
           {dated && (
             <Activity period={period} stats={stats} asOf={current ? day : undefined} link={link} />
           )}
+          {dated && <ActivityCalendar data={data} year={year} index={index} select={select} />}
         </div>
         {tracked && stats.undated > 0 && (
           <p className="annotation">
@@ -317,14 +442,15 @@ export function Dashboard({ watches, link, selection, select, prices, priceToggl
           </p>
         )}
       </section>
-      {prices && (
+      {stats.count > 1 && <CollectionProfile stats={stats} year={thisYear} link={link} />}
+      {costs && (
         <section className="money" aria-labelledby="finances-title">
           <div className="dash-heading">
             <h2 id="finances-title">Finances</h2>
             {dated && !stats.undated && <span>Since {firstYear}</span>}
           </div>
           <div className="split">
-            <FinanceSummary stats={stats} />
+            <FinanceSummary stats={stats} costs={costs} />
             {dated && (
               <div className="cash">
                 {periods.some((p) => p.paid.known || p.proceeds.known) ? (
@@ -356,6 +482,26 @@ export function Dashboard({ watches, link, selection, select, prices, priceToggl
               </div>
             )}
           </div>
+          {stats.retained.known > 1 && (
+            <div className="breakdowns">
+              <Breakdown
+                title="Cost by brand"
+                groups={costs.brands}
+                total={stats.count}
+                link={link}
+                financial
+              />
+              <Breakdown
+                title="Purchase prices"
+                groups={costs.prices}
+                kind="columns"
+                unit="€"
+                total={stats.count}
+                link={link}
+                financial
+              />
+            </div>
+          )}
         </section>
       )}
     </div>

@@ -4,7 +4,6 @@
 }
 .dash-heading,
 .period,
-.metrics,
 .legend {
   display: flex;
   align-items: center;
@@ -21,24 +20,37 @@
   letter-spacing: -0.036em;
 }
 .metrics {
-  flex-wrap: wrap;
-  gap: 6px 26px;
-  margin-top: 10px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 24px;
 }
-.metrics button {
-  min-height: 28px;
+.metrics > * {
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  align-content: start;
+  gap: 5px;
   color: var(--sub);
-  gap: 6px;
   font-size: 13px;
   font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+}
+.metrics > :not(:first-child) {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(16px, 2.5vw, 36px);
 }
 .metrics b {
   color: var(--ink);
-  font-weight: 550;
+  font: 400 clamp(22px, 2.1vw, 28px)/1.12 var(--serif);
+  letter-spacing: -0.02em;
 }
 .metrics svg {
-  width: 15px;
-  height: 15px;
+  margin-left: 5px;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
 }
 .annotation,
 .dash-heading > span {
@@ -52,6 +64,7 @@
 .annotation:not(:first-child) {
   margin-top: 12px;
 }
+.profile,
 .history,
 .money {
   border-top: 1px solid var(--line);
@@ -91,7 +104,7 @@
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr);
-  gap: 4%;
+  column-gap: 4%;
   align-items: center;
   margin-top: 16px;
 }
@@ -99,6 +112,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.52fr);
 }
 .activity {
+  grid-column: 2;
+  grid-row: 1 / 3;
   border-left: 1px solid var(--line);
   padding-left: clamp(16px, 2.6vw, 36px);
   min-height: clamp(170px, 18vw, 206px);
@@ -327,6 +342,65 @@
   border-radius: 1px 1px 0 0;
 }
 
+.calendar {
+  margin: 15px 0 0;
+}
+.calendar .dash-heading > span {
+  font-size: 12px;
+}
+.calendar > div:last-child {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+}
+.calendar button {
+  flex-direction: column;
+  font: 11px var(--mono);
+  color: var(--sub);
+  gap: 5px;
+}
+.calendar button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.calendar button span {
+  width: 100%;
+  line-height: 24px;
+  height: 24px;
+  font-weight: 600;
+  color: #080f15;
+  background: var(--surface);
+  border-radius: 2px;
+}
+.calendar button[aria-pressed='true'] span,
+.calendar button:enabled:hover span {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.calendar button[aria-pressed='true'] {
+  color: var(--accent);
+}
+@media (max-width: 800px) {
+  .metrics {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+    margin-top: 10px;
+  }
+  .metrics > * {
+    font-size: 12px;
+    gap: 3px;
+    min-height: 0;
+  }
+  .metrics > :nth-child(odd) {
+    padding: 0;
+    border: 0;
+  }
+  .metrics b {
+    font-size: 20px;
+  }
+}
 @media (max-width: 760px) {
   .split,
   .money .split {
@@ -335,6 +409,7 @@
     margin-top: 10px;
   }
   .activity {
+    grid-area: auto;
     border-left: 0;
     padding: 0;
     min-height: 0;
@@ -356,10 +431,19 @@
     padding-top: 9px;
   }
   .chart {
-    height: 158px;
+    height: 148px;
+  }
+  .calendar {
+    margin-top: 0;
   }
 }
 @media (max-width: 580px) {
+  .calendar > div:last-child {
+    gap: 3px;
+  }
+  .calendar button {
+    font-size: 10px;
+  }
   .lead h1 {
     font-size: clamp(21px, 6.1vw, 30px);
   }
@@ -368,21 +452,6 @@
   }
   .lead .visibility svg {
     display: none;
-  }
-  .metrics {
-    gap: 6px 18px;
-    margin-top: 6px;
-  }
-  .metrics button {
-    display: grid;
-    grid-template-columns: auto auto;
-    gap: 4px;
-    justify-items: start;
-    font-size: 12px;
-  }
-  .metrics b {
-    grid-area: 2 / 1 / 3 / 3;
-    font-size: 15px;
   }
   .history .dash-heading {
     flex-wrap: wrap;
@@ -418,9 +487,6 @@
   }
 }
 @media (max-width: 375px) {
-  .metrics {
-    gap: 6px 12px;
-  }
   .lead .visibility.plain {
     font-size: 11px;
   }

@@ -2,7 +2,7 @@
 
 Safe is a personal watch catalogue for a trusted home network. Each watch has its own record, so you can keep two examples of the same reference with different histories. Start with a brand and model. The rest is optional.
 
-![Safe Home showing the ownership history and finances of a sample collection](docs/home.png)
+![Safe Home showing collection history, watch characteristics and spending for a sample collection](docs/home.png)
 
 [Home on a phone](docs/home-phone.png) · [Collection gallery](docs/desktop.png) · [Watch details](docs/details.png) · [Phone collection](docs/phone.png) · [Empty wishlist](docs/wishlist.png) · [Installation, backup and recovery](docs/INSTALL.md)
 
@@ -31,12 +31,22 @@ Home at `/` shows how many watches and brands you own. Wishlist entries stay out
 
 - **Average age** uses the current year and each watch’s production year. Safe uses the middle year of a decade, so `1930s` counts as `1935` and the saved year stays unchanged. An ≈ marks an average that includes estimates. Ranges, other approximate dates and future years stay out of the average.
 - **Average case diameter** uses recorded measurements in millimetres. Both averages cover watches you still own. Select either average to see how Safe calculated it.
+- **First purchase** and **Bought in last 12 months** use recorded purchase dates, including watches you later sold.
 
 **Collection history** shows how many watches you owned over time. Each day takes up the same width, so the current year or month only extends through today. A watch needs a purchase date and, if archived, a sale date to appear on the line. Safe groups changes on the same day.
 
 The charts open on the latest period with activity. Choose a year from **All years** (the calendar on a phone) to see months. Tap either chart, use the arrows beside the date or focus a chart and use the arrow keys, Home and End. The charts and the list of purchases and sales follow the same period. The list includes every dated transaction, even if the other date is missing. Open a watch from its thumbnail or label, then use Back to return.
 
-**Finances** shows what you paid for the watches you own. After you archive a watch, it also shows the following figures.
+The activity strip counts purchases and sales in each month of the selected year. Choose a highlighted month to see the transactions and focus both charts on that year.
+
+**Collection breakdown** appears once you own two watches. It always describes your current collection, even when you select an earlier period. Select a bar, material or legend entry to open the matching watches. Use **All** on a long ranking to see every group.
+
+- Explore brands, production decades, case materials, case diameters, lug widths, condition at purchase, boxes and papers. Safe skips missing values and shows how many watches each incomplete chart covers. Percentages use only the recorded values.
+- Production decades follow the same rules as average age. Case diameters use 2 mm intervals from 26 to 44 mm, with separate groups below and above that range. A watch at a boundary belongs to the group on the right. Lug widths use exact measurements.
+
+**Finances** shows what you paid for the watches you own. With at least two recorded prices, it also shows their average and median, the share of the total spent on each brand and how many watches fall in each price range. Select a group to see individual prices. These figures use purchase prices, including zero, and do not estimate market value.
+
+After you archive a watch, Finances also shows the following figures.
 
 - **All purchases** includes what you paid for archived watches. **Sale proceeds** includes the sale prices you recorded.
 - **Net spend** subtracts sale proceeds from all purchases.
