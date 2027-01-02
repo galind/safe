@@ -21,8 +21,9 @@ import {
 } from '../shared/model.ts'
 import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
-import { Details, Editor } from './Record.tsx'
 import { Dashboard, type Selection } from './Dashboard.tsx'
+import { Details, Editor, WatchLabel } from './Record.tsx'
+import { SortPicker, useSectionSort } from './Sort.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
 import { useNavigation } from './navigation.ts'
 import './style.css'
@@ -57,7 +58,7 @@ const emptySections = {
 function EmptySection({ section, add }: { section: keyof typeof emptySections; add: () => void }) {
   const { Icon, title, description, action } = emptySections[section]
   return (
-    <section className="empty-section" aria-labelledby="empty-title">
+    <section className="center" aria-labelledby="empty-title">
       <span className="dial" aria-hidden="true">
         <Icon />
       </span>
@@ -121,12 +122,14 @@ function App() {
   const missingPhoto = !!(photo && watch && !watch.photos.includes(photo))
   const archiving = route.mode === 'archive'
   const editing = route.mode === 'add' || route.mode === 'edit' || archiving
-  const searching = query !== null && route.mode === 'list'
+  const searching = query !== null && (route.mode === 'list' || route.mode === 'add')
   const error =
     conflict && watch
       ? 'This watch changed elsewhere. Return to the list to reload it.'
       : (problem?.text ?? '')
-  const inSection = watches.filter((w) => w.status === section)
+  const { inSection, order, choose } = useSectionSort(watches, section)
+  // Keep the originating watch behind the dialog without using it as the new form's data.
+  const record = route.mode === 'add' ? inSection.find((w) => '/watches/' + w.id === from) : watch
   const results = inSection
     .map((watch, index) => ({ watch, position: index + 1 }))
     .filter(({ watch }) => matches(watch, query))
@@ -196,7 +199,7 @@ function App() {
     return () => window.removeEventListener('keydown', key)
   }, [])
   function addWatch() {
-    go(listPath + '/new')
+    go(listPath + '/new', 'push', query)
   }
   function showPhoto(id?: string) {
     if (!watch) return
@@ -328,6 +331,7 @@ function App() {
           </nav>
           {!missing && (home ? hasHistory : inSection.length > 0) && (
             <div className="actions">
+              {!home && !record && <SortPicker section={section} order={order} choose={choose} />}
               {!home && (
                 <button
                   ref={trigger}
@@ -407,7 +411,7 @@ function App() {
               {watch ? 'Back to watch' : 'Go to Collection'}
             </a>
           </div>
-        ) : viewing && watch ? (
+        ) : record ? (
           <section aria-labelledby="record-title">
             <a
               ref={back}
@@ -420,28 +424,29 @@ function App() {
             </a>
             <div className="record">
               <div className="content">
-                {error && <p role="alert">{error}</p>}
-                {busy && (
+                {viewing && error && <p role="alert">{error}</p>}
+                {viewing && busy && (
                   <p className="saving" role="status">
                     Saving…
                   </p>
                 )}
                 <Gallery
-                  key={watch.id}
-                  watch={watch}
+                  key={record.id}
+                  watch={record}
                   expanded={photo}
                   showPhoto={showPhoto}
                   busy={busy || conflict}
                   change={change}
-                  upload={(files) => void write(() => upload(watch, files))}
+                  upload={(files) => void write(() => upload(record, files))}
                   warn={(text) => setProblem({ text })}
                 />
               </div>
               <Details
-                watch={watch}
+                watch={record}
+                position={inSection.indexOf(record) + 1}
                 busy={busy || conflict}
-                edit={() => go(path + '/edit')}
-                remove={() => remove(watch)}
+                edit={() => go('/watches/' + record.id + '/edit')}
+                remove={() => remove(record)}
                 move={move}
               />
             </div>
@@ -464,21 +469,7 @@ function App() {
                   <span className="photo">
                     <Portrait watch={w} thumbnail />
                   </span>
-                  <span className="drawer-label">
-                    <span className="sr-only">Watch {position} </span>
-                    <span className="plate" aria-hidden="true">
-                      {String(position).padStart(2, '0')}
-                    </span>
-                    <span className="maker">{w.brand}</span>
-                    <strong>{w.model}</strong>
-                    {(w.year || w.reference) && (
-                      <span className="stamp">
-                        {w.year}
-                        {w.year && w.reference && ' · '}
-                        {w.reference && 'Ref. ' + w.reference}
-                      </span>
-                    )}
-                  </span>
+                  <WatchLabel watch={w} position={position} />
                 </a>
               </li>
             ))}

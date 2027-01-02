@@ -223,7 +223,9 @@ test('save photos, change the cover, edit, move through all sections and delete'
   await expect(viewer).not.toBeVisible()
   await expect(page).toHaveURL(detail)
   await expect(button('Edit')).toBeVisible()
-  await button('Photo 2').click()
+  await button('Edit').click()
+  await button('Cancel').click()
+  await expect(button('Photo 2')).toHaveAttribute('aria-pressed', 'true')
   await button('Set as cover').click()
   await expect(button('Set as cover')).toHaveCount(0)
   await expect(button('Edit')).toBeEnabled()
@@ -372,19 +374,135 @@ test('a concurrent edit during the first upload offers recovery from the watch v
   await expect(page.locator('.placeholder')).toHaveCount(1)
 })
 
-test('photographs and watch icons, long names and narrow screens', async ({ page, url }, info) => {
-  for (const [brand, model, reference, year] of [
-    ['Lumière', 'Régulateur', '', ''],
-    ['Meridian', 'Field GMT', '175/1', ''],
-    ['North', 'Sector', '', '1938'],
-    ['Arden', 'Classique', 'A-42', '1964'],
+test('each section sorts by its own date and remembers its order', async ({ page, url }) => {
+  for (const data of [
+    { model: 'Recent', acquired: '2024-06-01' },
+    { model: 'Early', acquired: '2020-06-01' },
+    { model: 'Undated' },
+    { status: 'wishlist', model: 'First', acquired: '2024-06-01' },
+    { status: 'wishlist', model: 'Last', acquired: '2020-06-01' },
+    { status: 'archive', model: 'Later sale', acquired: '2020-01-01', sold: '2024-09-10' },
+    { status: 'archive', model: 'Earlier sale', acquired: '2021-01-01', sold: '2022-10-12' },
+    { status: 'archive', model: 'No sale', acquired: '2023-02-01' },
   ]) {
-    const w = await (
-      await page.request.post(url + '/api/watches', {
-        data: { brand, model, reference, year, status: 'collection' },
-      })
-    ).json()
-    if (brand === 'Arden') {
+    const response = await page.request.post(url + '/api/watches', { data: { brand: 'Arden', ...data } })
+    expect(response.ok()).toBe(true)
+  }
+  const sort = page.getByRole('combobox', { name: 'Sort watches' })
+  const models = page.locator('.card strong')
+  await page.goto(url + '/collection')
+  await expect(sort.locator('option:checked')).toHaveText('Purchase date · Newest first')
+  await expect(models).toHaveText(['Recent', 'Early', 'Undated'])
+  await sort.selectOption('date-asc')
+  await expect(models).toHaveText(['Early', 'Recent', 'Undated'])
+
+  await page.getByRole('link', { name: 'Wishlist 2' }).click()
+  await expect(sort.locator('option:checked')).toHaveText('Date added · Newest first')
+  await expect(models).toHaveText(['Last', 'First'])
+  await sort.selectOption('date-asc')
+  await expect(models).toHaveText(['First', 'Last'])
+  await sort.selectOption('brand-asc')
+
+  await page.getByRole('link', { name: 'Archive 3' }).click()
+  await expect(sort.locator('option:checked')).toHaveText('Sale date · Newest first')
+  await expect(models).toHaveText(['Later sale', 'Earlier sale', 'No sale'])
+  await sort.selectOption('date-asc')
+  await expect(models).toHaveText(['Earlier sale', 'Later sale', 'No sale'])
+  await sort.selectOption('year-desc')
+  await page.reload()
+  await expect(sort).toHaveValue('year-desc')
+  await page.getByRole('link', { name: 'Wishlist 2' }).click()
+  await expect(sort).toHaveValue('brand-asc')
+  await page.getByRole('link', { name: 'Collection 3' }).click()
+  await expect(sort).toHaveValue('date-asc')
+  await expect(models).toHaveText(['Early', 'Recent', 'Undated'])
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await expect(sort).toHaveCount(0)
+})
+
+test('brand and production year sorts keep search and detail numbers in sync', async ({ page, url }) => {
+  for (const [brand, model, year] of [
+    ['Élan', 'Series 2', 'c. 1988'],
+    ['Élan', 'Series 10', '1930s'],
+    ['North', 'Field', '1964–1966'],
+    ['Arden', 'Sector', 'Unknown'],
+  ]) {
+    await page.request.post(url + '/api/watches', { data: { brand, model, year } })
+  }
+  await page.goto(url + '/collection')
+  const sort = page.getByRole('combobox', { name: 'Sort watches' })
+  const models = page.locator('.card strong')
+  await sort.selectOption('brand-asc')
+  await expect(models).toHaveText(['Sector', 'Series 2', 'Series 10', 'Field'])
+  await sort.selectOption('brand-desc')
+  await expect(models).toHaveText(['Field', 'Series 2', 'Series 10', 'Sector'])
+  await sort.selectOption('year-desc')
+  await expect(models).toHaveText(['Series 2', 'Field', 'Series 10', 'Sector'])
+  await sort.selectOption('year-asc')
+  await expect(models).toHaveText(['Series 10', 'Field', 'Series 2', 'Sector'])
+  await page.getByRole('button', { name: 'Search watches' }).click()
+  await page.getByRole('textbox').fill('elan')
+  await expect(page.locator('.plate')).toHaveText(['01', '03'])
+  await sort.selectOption('year-desc')
+  await expect(models).toHaveText(['Series 2', 'Series 10'])
+  await page.getByRole('link', { name: /Watch 3 .*Series 10/ }).click()
+  await expect(sort).toHaveCount(0)
+  await expect(page.locator('.record .plate')).toHaveText('03')
+  await page.goBack()
+  await expect(sort).toHaveValue('year-desc')
+  await expect(page.getByRole('textbox')).toHaveValue('elan')
+  await expect(models).toHaveText(['Series 2', 'Series 10'])
+})
+
+test('opening a filtered watch keeps the catalogue margins, number and label', async ({
+  page,
+  url,
+}, info) => {
+  if (info.project.name === 'desktop') await page.setViewportSize({ width: 2560, height: 1328 })
+  await page.request.post(url + '/api/watches', {
+    data: { brand: 'Arden', model: 'Classique', year: '1964', reference: 'A-42' },
+  })
+  await page.request.post(url + '/api/watches', { data: { brand: 'North', model: 'Sector' } })
+  await page.goto(url + '/collection')
+  await page.getByRole('button', { name: 'Search watches' }).click()
+  await page.getByRole('textbox').fill('Arden')
+  const grid = await page.locator('.grid').boundingBox()
+  const card = page.getByRole('link', { name: /Watch 2 .*Classique/ })
+  await expect(card.locator('.stamp')).toHaveText('1964 · Ref. A-42')
+  await page.getByRole('button', { name: 'Add watch' }).click()
+  await expect(page.locator('.card')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await card.click()
+  const record = page.locator('.record')
+  await expect(record.locator('.plate')).toHaveText('02')
+  await expect(record.locator('.maker')).toHaveCSS('text-transform', 'uppercase')
+  await expect(record.locator('.stamp')).toHaveText('1964 · Ref. A-42')
+  await expect(record.locator('.stamp')).toHaveCSS('font-family', /monospace/)
+  expect(await record.boundingBox()).toMatchObject({ x: grid!.x, width: grid!.width })
+})
+
+test('photographs and watch icons, long names and narrow screens', async ({ page, url }, info) => {
+  for (const data of [
+    { brand: 'Lumière', model: 'Régulateur' },
+    { brand: 'Meridian', model: 'Field GMT', reference: '175/1' },
+    { brand: 'North', model: 'Sector', year: '1938' },
+    {
+      brand: 'Arden',
+      model: 'Classique',
+      reference: 'A-42',
+      year: '1964',
+      material: 'Yellow gold',
+      diameter: 35,
+      lugWidth: 18,
+      acquired: '2025-01-19',
+      condition: 'Very good',
+      box: 'Original',
+      papers: 'No',
+      notes: 'Hand-wound movement. The original strap is in the box.',
+    },
+  ]) {
+    const w = await (await page.request.post(url + '/api/watches', { data })).json()
+    if (data.brand === 'Arden') {
       const photo = await page.request.post(url + '/api/watches/' + w.id + '/photos', {
         headers: { 'Content-Type': 'image/webp', 'If-Match': String(w.revision) },
         data: sample.buffer,
@@ -414,6 +532,13 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await page.screenshot({ scale: 'css', path: info.outputPath('grid.png'), fullPage: true })
   await expect(page.locator('.card svg.placeholder')).toHaveCount(3)
   await expect(page.locator('.card img')).toHaveCount(1)
+  await first.click()
+  const stage = page.locator('.stage')
+  await stage.locator('img').evaluate((img: HTMLImageElement) => img.decode())
+  expect((await stage.boundingBox())!.x).toBeCloseTo(cover!.x)
+  await page.screenshot({ scale: 'css', path: info.outputPath('watch.png'), fullPage: true })
+  await page.goBack()
+  await expect(first).toBeFocused()
   const card = page.locator('.card').filter({ hasText: 'Field GMT' })
   await expect(card.locator('.plate')).toHaveText('03')
   const photoWidth = await card.locator('.photo').evaluate((photo) => photo.clientWidth)
@@ -440,8 +565,16 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await expect(page.locator('.card')).toHaveCount(5)
   await page.setViewportSize({ width: 320, height: 680 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page
+    .locator('.card')
+    .filter({ hasText: 'M'.repeat(200) })
+    .click()
+  await expect(page.locator('.record .stamp')).toHaveText('Y'.repeat(200) + ' · Ref. ' + 'R'.repeat(200))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.getByText('Add watch', { exact: true }).click()
   await expect(page.getByLabel('Brand *')).toBeFocused()
+  await expect(page.getByLabel('Brand *')).toHaveValue('')
+  await expect(page.locator('.record')).toBeVisible()
   expect(await page.locator('dialog[open]').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
@@ -491,6 +624,7 @@ test('empty sections open the same editor and save into the selected section', a
     await expect(page.locator('main button')).toHaveCount(1)
     await expect(page.locator('main input, .plate')).toHaveCount(0)
     await expect(button('Search watches')).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: 'Sort watches' })).toHaveCount(0)
     await page.screenshot({
       scale: 'css',
       animations: 'disabled',
