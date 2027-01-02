@@ -59,9 +59,9 @@ To upgrade, load the replacement image and run `docker compose up -d --force-rec
 
 ### Upgrading to Home and sale tracking
 
-The root address now opens Home. Bookmark `/collection` to open the gallery directly. Home shows financial figures by default. **Hide prices** changes only the dashboard in the current tab.
+The root address now opens Home. Bookmark `/collection` to open the gallery directly. Home shows financial figures by default. **Hide prices** hides Finances on Home and prices on watch details in the current tab. The editor still shows price fields.
 
-Existing Archive records count as previously owned. Their sale fields start empty. Open **Edit → Sale** to add any known details. Safe keeps existing purchase prices, sellers, photo links and record revisions. Reload any tabs left open during the upgrade before editing.
+Existing Archive records count as previously owned. Their sale fields start empty. Open **Edit watch → Sale** to add any known details. Safe keeps existing purchase prices, sellers, photo links and record revisions. Reload any tabs left open during the upgrade before editing.
 
 ### Upgrading from the free-text price field
 

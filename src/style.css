@@ -136,7 +136,7 @@ h1,
 h2,
 summary,
 .brand,
-.card strong {
+:where(.identity) strong {
   font: 400 clamp(30px, 2.8vw, 40px)/1.12 var(--serif);
   letter-spacing: -0.032em;
   text-wrap: pretty;
@@ -188,13 +188,15 @@ summary {
   color: #e6a698;
 }
 .wrap {
-  width: min(91%, 1720px);
+  width: min(91%, 1220px);
   margin: 0 auto;
 }
 .mast .wrap,
 .actions,
 nav,
 .brand,
+.record-heading,
+.catalogue-tools,
 .search,
 .rail,
 .record-actions,
@@ -208,12 +210,11 @@ footer {
   border-bottom: 1px solid var(--line);
 }
 .mast .wrap {
-  min-height: clamp(70px, 6vw, 86px);
-  gap: clamp(18px, 8vw - 36px, 72px);
+  min-height: clamp(64px, 6vw, 76px);
+  gap: clamp(18px, 4vw, 48px);
 }
 .brand {
-  min-width: 100px;
-  font-size: clamp(32px, 2.8vw, 38px);
+  font-size: 32px;
   letter-spacing: -0.035em;
   line-height: 1;
   gap: 8px;
@@ -258,8 +259,10 @@ nav a[aria-current]:after {
   justify-content: center;
   gap: 8px;
   min-height: var(--control-height);
-  padding: 0 8px;
-  border-radius: 2px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -274,23 +277,36 @@ nav a[aria-current]:after {
 main.wrap {
   padding: var(--page-space) 0 60px;
 }
+.catalogue-tools {
+  gap: 10px;
+  margin: 16px 0 26px;
+}
 .search {
-  max-width: 620px;
-  gap: 12px;
-  padding: 0 4px 0 15px;
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  border-radius: 2px;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
   color: var(--sub);
-  margin-bottom: 18px;
+}
+.search input::placeholder {
+  color: var(--sub);
+}
+.no-results {
+  padding: 48px 0;
+  text-align: center;
+}
+.no-results h2 {
+  margin-bottom: 20px;
 }
 .search input {
   flex: 1;
   background: transparent;
   border: 0;
   color: var(--ink);
-  height: var(--control-height);
-  font-size: 16px;
+  height: calc(var(--control-height) - 2px);
+  font-size: 14px;
 }
 .search input:focus-visible {
   outline: none;
@@ -302,7 +318,7 @@ main.wrap {
   display: grid;
   /* Keep at least three columns on tablets and preserve photo size during search. */
   grid-template-columns: repeat(auto-fill, minmax(min(30%, 248px), 1fr));
-  gap: clamp(30px, 3vw, 40px) var(--gutter);
+  gap: 28px var(--gutter);
   list-style: none;
 }
 .card {
@@ -337,22 +353,14 @@ main.wrap {
   object-fit: cover;
 }
 .identity {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .card .identity {
   margin-top: 15px;
 }
-.plate {
-  grid-area: 1 / 2;
-  font: normal 12px var(--mono);
-  color: var(--muted);
-}
 .maker {
+  display: block;
   color: var(--sub);
   line-height: 1.35;
   font-size: 12px;
@@ -362,11 +370,14 @@ main.wrap {
 }
 .identity h1,
 .identity strong {
-  grid-column: 1 / -1;
+  display: block;
   margin-top: 4px;
 }
 .card strong {
   font-size: clamp(20px, 9cqi, 26px);
+}
+.card strong,
+.activity strong {
   line-height: 1.15;
   letter-spacing: -0.025em;
   display: -webkit-box;
@@ -376,14 +387,14 @@ main.wrap {
   text-wrap: balance;
 }
 .stamp {
-  grid-column: 1 / -1;
-  margin-top: 7px;
+  display: block;
+  margin-top: 6px;
   color: var(--sub);
   font: normal 13px/1.4 var(--mono);
   white-space: pre-wrap;
 }
-.card .maker,
-.card .stamp {
+:is(.card, .activity) .maker,
+:is(.card, .activity) .stamp {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -494,17 +505,23 @@ dialog::backdrop {
   right: 14px;
   top: 14px;
 }
-.back {
-  display: flex;
-  width: fit-content;
-  font-size: 14px;
+.record-heading {
+  justify-content: space-between;
+  margin-block: calc(var(--page-space) / -2) calc(var(--page-space) / 2);
+}
+.back,
+.visibility.plain {
+  font-size: 13px;
   color: var(--sub);
   gap: 6px;
-  margin-block: calc(var(--page-space) / -2) calc(var(--page-space) / 2);
+  flex: none;
+}
+.visibility svg {
+  width: 16px;
 }
 .record {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   column-gap: var(--gutter);
 }
 .content {
@@ -635,25 +652,17 @@ dialog::backdrop {
 }
 .facts {
   display: grid;
-  gap: 16px;
+  gap: 14px;
   border-top: 1px solid var(--line);
-  padding: var(--gutter) 0;
-  font-size: clamp(14px, 1vw, 16px);
+  padding: 19px 0;
+}
+.facts h2 {
+  font-size: 21px;
 }
 .facts dl {
   display: grid;
   gap: 12px;
   min-width: 0;
-}
-@media (min-width: 1280px) {
-  .facts {
-    grid-template-columns: 1fr 2fr;
-    align-items: baseline;
-    gap: var(--gutter);
-  }
-  .facts dl {
-    gap: 18px;
-  }
 }
 dl > div {
   display: flex;
@@ -917,8 +926,9 @@ footer [role='alert'] {
     color: #ffb4a1;
   }
 }
-@media (max-width: 1080px) {
+@media (max-width: 760px) {
   .sort {
+    padding: 0;
     width: var(--control-height);
     color: var(--ink);
   }
@@ -957,8 +967,7 @@ footer [role='alert'] {
   .actions {
     gap: 4px;
   }
-  .actions .icon,
-  .sort {
+  .actions .icon {
     width: 38px;
   }
   nav {
@@ -974,7 +983,7 @@ footer [role='alert'] {
 }
 @media (max-width: 650px) {
   :root {
-    --page-space: 12px;
+    --page-space: 18px;
   }
   h1 {
     font-size: 26px;
@@ -985,9 +994,8 @@ footer [role='alert'] {
   .grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    margin-top: -8px;
   }
-  .grid li + li {
+  .grid li {
     border-top: 1px solid var(--line);
   }
   .card {
@@ -998,9 +1006,6 @@ footer [role='alert'] {
   }
   .card .identity {
     margin-top: 0;
-  }
-  .plate {
-    font-size: 11px;
   }
   .maker {
     font-size: 11px;
@@ -1013,7 +1018,7 @@ footer [role='alert'] {
     font-size: 12px;
   }
   .record {
-    grid-template-columns: 40% minmax(0, 1fr);
+    grid-template-columns: min(32%, 150px) minmax(0, 1fr);
   }
   .content,
   .description,
@@ -1051,8 +1056,10 @@ footer [role='alert'] {
   .saving {
     position: static;
   }
+  .record-actions .outline,
   .record-actions .select-wrap {
     flex: 1;
+    min-width: 0;
   }
   .panel {
     width: 100%;
@@ -1077,8 +1084,18 @@ footer [role='alert'] {
   .choose-photos {
     gap: 9px;
   }
-  .search {
-    margin-bottom: 14px;
+  .catalogue-tools {
+    margin: 12px 0 16px;
+  }
+  .search input {
+    font-size: 16px;
+    text-overflow: ellipsis;
+  }
+  .search input::placeholder {
+    font-size: 13px;
+  }
+  .search > svg {
+    display: none;
   }
 }
 @media (max-width: 375px) {

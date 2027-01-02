@@ -27,6 +27,24 @@ function cashValue(cents: bigint | null) {
   return cents === null ? 'unknown' : euroAmount(cents) + ' €'
 }
 
+const tickSpacing = 34
+
+function axisTicks(ranges: { start: number; end: number }[], selected: number, width: number) {
+  // A partial year can be narrower than its label. Keep the selected label
+  // visible and space the others by their actual distance on screen.
+  const inset = 5 / width
+  const gap = tickSpacing / width
+  const centers = ranges.map(({ start, end }) => Math.min(1 - inset, Math.max(inset, (start + end) / 2)))
+  const ticks = []
+  let previous = -Infinity
+  for (const [i, x] of centers.entries()) {
+    if (i !== selected && (x - previous < gap || Math.abs(x - centers[selected]) < gap)) continue
+    ticks.push({ i, x })
+    previous = x
+  }
+  return ticks
+}
+
 export function Chart({ data, index, choose, cash = false }: Props) {
   const { periods, opening, steps } = data
   const count = periods.length
@@ -38,20 +56,28 @@ export function Chart({ data, index, choose, cash = false }: Props) {
     observer.observe(plot.current!)
     return () => observer.disconnect()
   }, [])
-  const stride = Math.max(1, Math.ceil((52 * count) / (width || 320)))
+  // Cash bars compare totals in equal slots. Only the line measures elapsed time.
+  const ranges = cash ? periods.map((_, i) => ({ start: i / count, end: (i + 1) / count })) : periods
+  const { start, end } = ranges[index]
+  const ticks = axisTicks(ranges, index, width || 320)
   const peak = cash
     ? periods.reduce((n, p) => Math.max(n, Number(p.paid.cents), Number(p.proceeds.cents)), 0)
     : steps.reduce((n, p) => Math.max(n, p.owned), opening)
   const { max, labels } = scale(peak, cash)
   const y = (value: number) => 100 - (100 * value) / max
-  const x = (value: number) => (100 * value) / count
   const path = cash
     ? ''
-    : 'M0 ' + y(opening) + steps.map((s) => ' H' + x(s.x) + ' V' + y(s.owned)).join('') + ' H100'
+    : 'M0 ' + y(opening) + steps.map((s) => ' H' + 100 * s.x + ' V' + y(s.owned)).join('') + ' H100'
   function point(e: PointerEvent<HTMLDivElement>) {
-    const bounds = e.currentTarget.getBoundingClientRect()
-    const value = Math.floor(((e.clientX - bounds.left) / bounds.width) * count)
-    choose(Math.min(count - 1, Math.max(0, value)))
+    const bounds = plot.current!.getBoundingClientRect()
+    const fraction = (e.clientX - bounds.left) / bounds.width
+    // Let a tap on the label select even a one-day period.
+    if (e.clientY >= bounds.bottom) {
+      const tick = ticks.find((t) => Math.abs(t.x - fraction) * bounds.width < tickSpacing / 2)
+      if (tick) return choose(tick.i)
+    }
+    const i = ranges.findLastIndex((range) => range.start <= fraction)
+    choose(Math.max(0, i))
   }
   const description = cash
     ? `${selected.name}, purchases ${cashValue(selected.paid.cents)}, sales ${cashValue(selected.proceeds.cents)}`
@@ -59,7 +85,6 @@ export function Chart({ data, index, choose, cash = false }: Props) {
   return (
     <div
       className="chart"
-      ref={plot}
       role="slider"
       aria-label={cash ? 'Cash flow period' : 'Ownership period'}
       tabIndex={0}
@@ -102,7 +127,7 @@ export function Chart({ data, index, choose, cash = false }: Props) {
         choose(Math.min(count - 1, Math.max(0, next)))
       }}
     >
-      <div className="plot" aria-hidden="true">
+      <div className="plot" ref={plot} aria-hidden="true">
         {labels.map((label, i) => (
           <div
             className="gridline"
@@ -112,7 +137,12 @@ export function Chart({ data, index, choose, cash = false }: Props) {
             <span>{label}</span>
           </div>
         ))}
-        {count > 1 && <div className="selection" style={{ left: x(index) + '%', width: x(1) + '%' }} />}
+        {count > 1 && (
+          <div
+            className="selection"
+            style={{ left: start * 100 + '%', width: (end - start) * 100 + '%' }}
+          />
+        )}
         {cash ? (
           <div className="bars">
             {periods.map((p, i) => (
@@ -147,24 +177,16 @@ export function Chart({ data, index, choose, cash = false }: Props) {
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
-            <span
-              className="marker"
-              style={{ left: x(index + 1) + '%', top: y(selected.owned) + '%' }}
-            />
+            <span className="marker" style={{ left: end * 100 + '%', top: y(selected.owned) + '%' }}>
+              <b>{selected.owned}</b>
+            </span>
           </>
         )}
-        {periods.map(
-          (period, i) =>
-            (i === index || (i % stride === 0 && Math.abs(i - index) >= stride)) && (
-              <span
-                className={i === index ? 'tick active' : 'tick'}
-                key={i}
-                style={{ left: x(i + 0.5) + '%' }}
-              >
-                {period.label}
-              </span>
-            ),
-        )}
+        {ticks.map(({ i, x }) => (
+          <span className={i === index ? 'tick active' : 'tick'} key={i} style={{ left: x * 100 + '%' }}>
+            {periods[i].label}
+          </span>
+        ))}
       </div>
     </div>
   )

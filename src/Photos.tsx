@@ -198,10 +198,12 @@ export function Gallery({ watch, expanded, showPhoto, busy, change, upload, warn
               Set as cover
             </button>
           ) : (
-            <span className="cover-mark">
-              <Check />
-              Cover
-            </span>
+            photos.length > 1 && (
+              <span className="cover-mark">
+                <Check />
+                Cover
+              </span>
+            )
           )}
           <button
             className="icon danger"

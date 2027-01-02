@@ -37,8 +37,9 @@ test('current age and cost exclude past watches, lifetime flows include them and
   )
   assert.equal(stats.count, 5)
   assert.equal(stats.brands, 2)
-  assert.equal(stats.years, 2)
-  assert.equal(stats.age, 23.5)
+  assert.equal(stats.years, 3)
+  assert.equal(stats.decades, 1)
+  assert.equal(stats.age, (46 + 1 + 41) / 3)
   assert.deepEqual(stats.retained, { cents: 10000n, known: 2, count: 5 })
   assert.deepEqual(stats.paid, { cents: 21399n, known: 5, count: 9 })
   assert.deepEqual(stats.proceeds, { cents: 12101n, known: 3, count: 4 })
@@ -46,6 +47,41 @@ test('current age and cost exclude past watches, lifetime flows include them and
   assert.equal(stats.net, 9298n)
   assert.equal(stats.events.length, 1)
   assert.equal(stats.undated, 12)
+})
+
+test('average diameter only uses recorded measurements from the current collection', () => {
+  const watches = [
+    watch({ diameter: null }),
+    watch({ status: 'archive', diameter: 42 }),
+    watch({ status: 'wishlist', diameter: 29 }),
+  ]
+  const missing = overview(watches, today)
+  assert.equal(missing.diameter, null)
+  assert.equal(missing.measured, 0)
+  const stats = overview([...watches, watch({ diameter: 30.5 }), watch({ diameter: 37 })], today)
+  assert.equal(stats.diameter, 33.75)
+  assert.equal(stats.measured, 2)
+})
+
+test('average age uses the middle year of a decade without changing the saved year', () => {
+  const vintage = watch({ year: '1930s' })
+  assert.equal(overview([vintage], today).age, 2026 - 1935)
+  assert.equal(vintage.year, '1930s')
+  const stats = overview(
+    ['1930', ' 1930S ', "1930's", '1930’s', '1931s', '1930–1939', 'c. 1930', '2030s'].map((year) =>
+      watch({ year }),
+    ),
+    today,
+  )
+  assert.equal(stats.years, 4)
+  assert.equal(stats.decades, 3)
+  assert.equal(stats.age, (96 + 3 * 91) / 4)
+})
+
+test('a decade enters the average when its midpoint is no longer in the future', () => {
+  const watches = [watch({ year: '2020s' })]
+  assert.equal(overview(watches, '2024-12-31').age, null)
+  assert.equal(overview(watches, '2025-01-01').age, 0)
 })
 
 test('unknown amounts stay distinct from zero and an empty category', () => {
@@ -120,13 +156,39 @@ test('annual and monthly history use calendar dates, carry opening balances and 
   assert.equal(year.periods[1].paid.cents, 10n)
   assert.equal(year.periods[1].proceeds.cents, 49n)
   assert.deepEqual(year.steps, [
-    { x: 1 + 28 / 29, owned: 1 },
-    { x: 11 + 30 / 31, owned: 2 },
+    { x: 59 / 366, owned: 1 },
+    { x: 365 / 366, owned: 2 },
   ])
   const current = timeline(stats.events, today, 2026)
   assert.equal(current.periods.length, 3)
   assert.equal(current.opening, 2)
   assert.equal(current.periods.at(-1)?.owned, 1)
+  assert.equal(current.periods[2].start, 59 / 75)
+  assert.deepEqual(current.steps, [{ x: 74 / 75, owned: 1 }])
+})
+
+test('the current year only spans the days through today, including days with no activity', () => {
+  const day = '2025-01-02'
+  const { events } = overview(
+    [watch({ acquired: '2024-01-01' }), watch({ acquired: '2025-01-01' })],
+    day,
+  )
+  const all = timeline(events, day, null)
+  assert.deepEqual(
+    all.periods.map((p) => [p.start, p.end]),
+    [
+      [0, 366 / 368],
+      [366 / 368, 1],
+    ],
+  )
+  assert.deepEqual(all.steps, [
+    { x: 0, owned: 1 },
+    { x: 366 / 368, owned: 2 },
+  ])
+  const firstDay = timeline(events, '2025-01-01', 2025)
+  assert.equal(firstDay.periods[0].start, 0)
+  assert.equal(firstDay.periods[0].end, 1)
+  assert.deepEqual(firstDay.steps, [{ x: 0, owned: 2 }])
 })
 
 test('one-sided dates can contribute to trends without inventing ownership or using save dates', () => {
