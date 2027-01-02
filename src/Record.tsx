@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, Pencil, Trash2, X } from 'lucide-react'
+import { ChevronDown, Pencil, Trash2, X } from 'lucide-react'
 import {
   blankWatch,
   fixedChoices,
@@ -63,14 +63,44 @@ function SectionPicker({
   )
 }
 
+export function WatchLabel({
+  watch,
+  position,
+  detail = false,
+}: {
+  watch: Watch
+  position: number
+  detail?: boolean
+}) {
+  return (
+    <div className="identity">
+      <span className="sr-only">Watch {position} </span>
+      <span className="plate" aria-hidden="true">
+        {String(position).padStart(2, '0')}
+      </span>
+      <span className="maker">{watch.brand}</span>
+      {detail ? <h1 id="record-title">{watch.model}</h1> : <strong>{watch.model}</strong>}
+      {(watch.year || watch.reference) && (
+        <span className="stamp">
+          {watch.year}
+          {watch.year && watch.reference && ' · '}
+          {watch.reference && 'Ref. ' + watch.reference}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function Details({
   watch,
+  position,
   busy,
   edit,
   remove,
   move,
 }: {
   watch: Watch
+  position: number
   busy: boolean
   edit: () => void
   remove: () => void
@@ -78,13 +108,7 @@ export function Details({
 }) {
   return (
     <div className="description">
-      <div className="identity">
-        <p className="maker">{watch.brand}</p>
-        <h1 id="record-title">{watch.model}</h1>
-        {(watch.reference || watch.year) && (
-          <p className="ref">{[watch.reference, watch.year].filter(Boolean).join('  ·  ')}</p>
-        )}
-      </div>
+      <WatchLabel watch={watch} position={position} detail />
       <div className="record-actions">
         <SectionPicker value={watch.status} choose={move} disabled={busy} />
         <button className="outline small" onClick={edit} disabled={busy}>
@@ -431,7 +455,7 @@ export function Editor({
         aria-label={original ? 'Back to watch' : 'Close'}
         disabled={busy}
       >
-        {original ? <ArrowLeft /> : <X />}
+        <X />
       </button>
       {form}
     </dialog>
