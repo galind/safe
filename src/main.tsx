@@ -4,7 +4,7 @@ import { Archive, Bookmark, ChevronLeft, Plus, Search, WatchIcon, X } from 'luci
 import { sectionKeys, sections, type Watch, type Section, type WatchInput } from '../shared/model.ts'
 import { suggestions } from '../shared/choices.ts'
 import { api, isConflict, message, unconfirmed } from './api.ts'
-import { Details, DrawerNumber, Editor } from './Record.tsx'
+import { Details, Editor } from './Record.tsx'
 import { Gallery, Portrait } from './Photos.tsx'
 import { useNavigation } from './navigation.ts'
 import './style.css'
@@ -402,14 +402,19 @@ function App() {
                     <Portrait watch={w} thumbnail />
                   </span>
                   <span className="drawer-label">
-                    <span className="sr-only">Drawer {position} </span>
-                    <DrawerNumber position={position} />
+                    <span className="sr-only">Watch {position} </span>
+                    <span className="plate" aria-hidden="true">
+                      {String(position).padStart(2, '0')}
+                    </span>
                     <span className="maker">{w.brand}</span>
                     <strong>{w.model}</strong>
-                    <span className="stamp">
-                      <span>{w.reference || '—'}</span>
-                      <span>{w.year || '—'}</span>
-                    </span>
+                    {(w.year || w.reference) && (
+                      <span className="stamp">
+                        {w.year}
+                        {w.year && w.reference && ' · '}
+                        {w.reference && 'Ref. ' + w.reference}
+                      </span>
+                    )}
                   </span>
                 </a>
               </li>

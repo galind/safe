@@ -113,14 +113,6 @@ export function Details({
   )
 }
 
-export function DrawerNumber({ position }: { position: number }) {
-  return (
-    <span className="plate" aria-hidden="true">
-      <span>{String(position).padStart(2, '0')}</span>
-    </span>
-  )
-}
-
 function formValues(input: WatchInput) {
   return {
     ...input,
