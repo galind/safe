@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
-import { fields, fixedChoices, limits, type Watch, type WatchInput } from '../shared/model.ts'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  emptySale,
+  fields,
+  fixedChoices,
+  hasSale,
+  limits,
+  type Sale,
+  type Watch,
+  type WatchInput,
+} from '../shared/model.ts'
 import { choiceKey, cleanChoice, suggestions, type ChoiceField } from '../shared/choices.ts'
 import { RequestError } from './errors.ts'
 import { upgradeWatch } from './upgrade.ts'
@@ -13,13 +23,18 @@ const selectWatch = `
     (SELECT json_group_array(id ORDER BY position) FROM photos WHERE watchId = watches.id) AS photos
   FROM watches`
 
+// Supply the new fields on read without rewriting existing EUR records or their revisions.
+function detailsOf(row: Record<string, SQLOutputValue>): WatchInput {
+  return { ...emptySale, ...JSON.parse(row.details as string) }
+}
+
 function toWatch(row: Record<string, SQLOutputValue>): Watch {
   return {
-    ...JSON.parse(row.details as string),
-    id: row.id,
-    revision: row.revision,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    ...detailsOf(row),
+    id: row.id as string,
+    revision: row.revision as number,
+    createdAt: row.createdAt as string,
+    updatedAt: row.updatedAt as string,
     photos: JSON.parse(row.photos as string),
   }
 }
@@ -97,6 +112,15 @@ export function openCatalogue(dataDir: string) {
            details ->> 'seller' AS seller FROM watches ORDER BY rowid DESC`)
 
   function prepareDetails(input: WatchInput, original?: Watch) {
+    if (input.status !== 'archive' && hasSale(input)) {
+      throw new RequestError(400, 'Sale details are only available in Archive.')
+    }
+    if (input.sold && input.sold < input.acquired) {
+      throw new RequestError(400, 'Sale date cannot be before purchase date.')
+    }
+    // A client may already be a calendar day ahead of the server (up to UTC+14).
+    const latest = new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10)
+    if (input.sold > latest) throw new RequestError(400, 'Sale date cannot be in the future.')
     for (const field of ['condition', 'box', 'papers'] as const) {
       const value = input[field]
       if (value && value !== original?.[field] && !fixedChoices[field].includes(value)) {
@@ -152,7 +176,7 @@ export function openCatalogue(dataDir: string) {
           const prior = db.prepare('SELECT watchId FROM creates WHERE token = ?').get(token)
           if (prior) {
             const row = byId.get(prior.watchId)
-            if (!row || row.revision !== 1 || row.details !== JSON.stringify(input))
+            if (!row || row.revision !== 1 || !isDeepStrictEqual(detailsOf(row), input))
               throw new RequestError(
                 409,
                 'This save already succeeded. Close to reload your collection.',
@@ -170,8 +194,11 @@ export function openCatalogue(dataDir: string) {
       })
     },
 
-    update(id: string, revision: number, input: WatchInput) {
+    update(id: string, revision: number, values: Omit<WatchInput, keyof Sale> & Partial<Sale>) {
       return edit(id, revision, (watch) => {
+        // Old clients omit these keys. Only explicit blanks should erase a recorded sale.
+        const { sold, salePriceCents, soldVia } = watch
+        const input = { sold, salePriceCents, soldVia, ...values }
         prepareDetails(input, watch)
         db.prepare('UPDATE watches SET details = ? WHERE id = ?').run(JSON.stringify(input), id)
       })

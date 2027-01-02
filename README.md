@@ -2,9 +2,9 @@
 
 Safe is a personal watch catalogue for a trusted home network. Each watch has its own record, so you can keep two examples of the same reference with different histories. Start with a brand and model. The rest is optional.
 
-![Safe on desktop, showing a sample collection](docs/desktop.png)
+![Safe Home showing the ownership history and finances of a sample collection](docs/home.png)
 
-[Watch details](docs/details.png) · [Phone collection](docs/phone.png) · [Empty wishlist](docs/wishlist.png) · [Installation, backup and recovery](docs/INSTALL.md)
+[Home on a phone](docs/home-phone.png) · [Collection gallery](docs/desktop.png) · [Watch details](docs/details.png) · [Phone collection](docs/phone.png) · [Empty wishlist](docs/wishlist.png) · [Installation, backup and recovery](docs/INSTALL.md)
 
 ## Run with Docker Compose
 
@@ -25,6 +25,19 @@ docker compose up -d --no-build --wait
 
 **Safe has no sign-in screen.** Anyone with access can read and modify the entire collection. The default binding is loopback. Keep the service private. The app does not encrypt the database or backups. Use a protected storage volume and keep separate copies of original photos.
 
+## Read the dashboard
+
+Home at `/` summarizes the collection without loading watch photos. **Owned now** counts the watches in Collection. **Average watch age** uses the current year minus each of their known production years. Enter a four-digit year to include it. Approximate dates, ranges and future years stay out of the average. Wishlist never contributes to the dashboard.
+
+Select a year to see months. Tap or click either chart, use the arrows below the line or focus a chart and use the arrow keys, Home and End. The two charts and the activity list follow the same period. Open an activity to see the watch and use Back to return.
+
+- **Pieces owned** changes on purchase and sale dates. The line needs a purchase date and, for an archived watch, a sale date. The end count is the balance at the end of the selected period, through today for the current period. Same-day changes are grouped. Safe never substitutes the date you entered or edited a record.
+- **Bought**, **Sold** and **Net change** use all dated transactions, even if the other date is missing. In that case the line covers fewer watches and its change can differ from the net activity. Cash flow bars use transactions with both a date and a price.
+- **Collection cost** is the purchase cost of watches you still hold. **Total paid** includes archived purchases too. Both use recorded prices, including those without dates. Safe does not estimate market value.
+- **Net cash spent** subtracts sale proceeds from total paid. **Realized gain / loss** sums sale price minus purchase price for archived watches with both prices. Missing amounts are unknown. Safe shows coverage for incomplete totals, a dash when a needed amount is unavailable and zero for a recorded zero or an empty category.
+
+Prices appear by default. **Hide prices** hides money, financial labels and the cash flow chart on Home for this tab, including across reloads. Watch details and editors still show prices.
+
 ## Use the catalogue
 
 - Bookmark a section at `/collection`, `/wishlist` or `/archive`. Open a watch in a new tab or copy its `/watches/<id>` link. The link still works when you rename the watch or move it to another section.
@@ -34,12 +47,13 @@ docker compose up -d --no-build --wait
 - Browse the photo gallery on larger screens or a compact list on phones. Each section numbers watches from newest to oldest. Those numbers stay the same while you search.
 - Add a reference and production year if known. **Specifications** contains case material, diameter and lug width. **Ownership** contains purchase date, price, seller, serial number, condition at purchase, box and papers. Use **Notes** for provenance and other details.
 - Start typing a brand, case material or seller to search across all three sections. Choose a suggestion or type a new value and save the watch. Safe ignores differences in capitalization and spacing when matching options. Custom options stay available while a watch uses them.
-- Enter purchase prices in euros. For example, `9500,50` and `9.500,50` both display as `9.500,50 €`. Safe stores the amount in whole cents. Leave the price blank when unknown. Prices and serial numbers only appear in the detail view and editor.
+- Enter purchase and sale prices in euros. For example, `9500,50` and `9.500,50` both display as `9.500,50 €`. Safe stores the amount in whole cents. Leave the price blank when unknown. Serial numbers only appear in the detail view and editor.
 - Add up to 12 JPEG, PNG or WebP still photos per watch. Each upload can be up to 20 MiB and 64 megapixels. The first successful upload becomes the cover. Open any other photo and choose **Set as cover**. Click the large photo to see it full size. Use arrow keys to navigate and Escape to close.
 - Use the search button or press `/` to filter the current section by brand, model, reference, year or case material. Search stays in the browser.
 - Safe starts with an empty database. A watch without a photo shows a watch icon in the list. Open the watch and select **Add photos** to add its first photo.
 - Watch details save before photo uploads. If one fails, the watch and earlier uploads are kept. Add the remaining photos from the watch. If an initial save loses its response, retry within the same form to avoid duplicates. Concurrent edits are checked against the saved revision.
-- Archive a watch to keep its history. Deleting a watch permanently removes its record and photos.
+- Choose **Archive** on a watch you used to own, or add it directly at `/archive/new`. Enter any known **Sale date**, **Sale price** and **Sold via** (platform, shop or place). The original **Seller** stays separate. A sale can be on the purchase date or later, through today. Cancel leaves the watch unchanged. Use **Edit → Sale** to complete or correct it later.
+- Each record represents one period of ownership. Moving out of Archive asks for confirmation before clearing sale details. To preserve an earlier sale when you buy a watch again, add a new record. Deleting permanently removes the record and its photos.
 
 ## Storage
 
@@ -61,7 +75,7 @@ For UI changes, run `npm run build -- --watch` in a second terminal and refresh 
 
 In T3 Code, import the actions from `t3.json` under **Settings → Projects → Actions**. **Setup** runs `npm ci` in each new worktree. **Dev** builds Safe and prints its local URL. Each worktree gets a free port and a separate catalogue in `.tmp/dev`. Use sample data here because deleting the worktree removes that catalogue. Stop **Dev** before **Check** rebuilds the same UI.
 
-Run `npm test` for the server tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs the server tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. Tests use temporary databases and a [sample photo](docs/artwork.md).
+Run `npm test` for the calculation, server and release tests. For the full suite, install the browsers once with `npm run browsers`, then run `npm run check`. It checks formatting and types, runs those tests and calls `npm run test:e2e`, which builds the UI before testing it on desktop Chromium and phone WebKit. Tests use temporary databases and a [sample photo](docs/artwork.md).
 
 Run `npm run test:container` with Docker running for disposable Compose projects that check non-root execution, persistence and a photo restore.
 

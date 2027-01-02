@@ -569,3 +569,93 @@ test('legacy prices need explicit EUR and unclear amounts remain readable in not
   await reopen()
   assert.deepEqual((await list()).reverse(), watches)
 })
+
+test('sales are optional, validated with the purchase, and survive edits and restarts', async (t) => {
+  const { request, list, reopen } = await fixture(t)
+  const sale = {
+    ...sample,
+    status: 'archive',
+    seller: 'Dealer',
+    acquired: '2021-01-10',
+    priceCents: 520029,
+    sold: '2021-01-10',
+    salePriceCents: 0,
+    soldVia: 'Shop',
+  }
+  for (const invalid of [
+    { status: 'collection' },
+    { status: 'wishlist' },
+    { sold: '2021-01-09' },
+    { sold: '2021-02-29' },
+    { sold: '9999-12-31' },
+    { sold: '2021-01-10T00:00:00Z' },
+    { salePriceCents: -1 },
+    { salePriceCents: 0.1 },
+    { salePriceCents: '0' },
+    { salePriceCents: Number.MAX_SAFE_INTEGER + 1 },
+    { soldVia: 'x'.repeat(201) },
+  ])
+    await failure(request(watches, json('POST', { ...sale, ...invalid })), 400)
+  assert.deepEqual(await list(), [])
+  const headers = { 'Idempotency-Key': randomUUID().replaceAll('-', '') }
+  const submit = () => request(watches, json('POST', sale, headers))
+  const first = await success(submit(), 201)
+  await reopen()
+  assert.deepEqual(await success(submit(), 201), first)
+  assert.equal(first.seller, 'Dealer')
+  assert.equal(first.soldVia, 'Shop')
+  assert.equal(first.salePriceCents, 0)
+  const path = watches + '/' + first.id
+  await failure(request(path, json('PUT', { ...first, acquired: '2021-01-11' })), 400)
+  const edited = await success(request(path, json('PUT', { ...first, salePriceCents: 490029 })))
+  assert.equal(edited.revision, 2)
+  await failure(request(path, json('PUT', first)), 409)
+  await failure(submit(), 409)
+  // Older tabs cannot silently discard the sale on edit or move.
+  const legacy = { ...sample, revision: 2, status: 'archive', notes: 'Updated' }
+  await failure(request(path, json('PUT', { ...legacy, status: 'collection' })), 400)
+  const saved = await success(request(path, json('PUT', legacy)))
+  assert.equal(saved.salePriceCents, 490029)
+  assert.equal(saved.sold, first.sold)
+  assert.equal(saved.soldVia, first.soldVia)
+  await reopen()
+  assert.deepEqual(await list(), [saved])
+  const restored = await success(
+    request(
+      path,
+      json('PUT', {
+        ...saved,
+        status: 'collection',
+        sold: '',
+        salePriceCents: null,
+        soldVia: '',
+      }),
+    ),
+  )
+  assert.equal(restored.salePriceCents, null)
+  assert.equal(restored.status, 'collection')
+})
+
+test('pre-sale EUR archives get empty sale fields without breaking save retries', async (t) => {
+  const { request, dir, reopen, list } = await fixture(t)
+  const headers = { 'Idempotency-Key': randomUUID().replaceAll('-', '') }
+  const submit = () =>
+    request(watches, json('POST', { ...sample, status: 'archive', priceCents: 29 }, headers))
+  const first = await success(submit(), 201)
+  const db = new DatabaseSync(join(dir, 'safe.sqlite'))
+  try {
+    db.exec(
+      "UPDATE watches SET details = json_remove(details, '$.sold', '$.salePriceCents', '$.soldVia')",
+    )
+  } finally {
+    db.close()
+  }
+  await reopen()
+  assert.deepEqual(await list(), [first])
+  assert.deepEqual(await success(submit(), 201), first)
+  const edited = await success(
+    request(watches + '/' + first.id, json('PUT', { ...first, soldVia: 'Local' })),
+  )
+  assert.equal(edited.soldVia, 'Local')
+  assert.equal(edited.priceCents, 29)
+})

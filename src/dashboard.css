@@ -1,0 +1,424 @@
+.dashboard {
+  --steel: #9eb4c6;
+  --pad: clamp(18px, 2.2vw, 36px);
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.dash-heading,
+.period,
+.stepper,
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dashboard h2 {
+  font-size: clamp(22px, 2vw, 27px);
+}
+.dashboard dd {
+  overflow-wrap: anywhere;
+}
+.visibility.plain {
+  font-size: 13px;
+  color: var(--sub);
+  flex-shrink: 0;
+}
+.visibility svg {
+  width: 16px;
+}
+.metrics {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: clamp(24px, 2.4vw, 36px) 0;
+}
+.metrics > div {
+  display: block;
+  padding: 0 var(--pad);
+  border-left: 1px solid var(--line);
+}
+.metrics > div:first-child {
+  padding-left: 0;
+  border: none;
+}
+.metrics > div:last-child {
+  padding-right: 0;
+}
+.metrics dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 550;
+}
+.metrics dd {
+  text-align: left;
+  color: var(--sub);
+  font-size: 13px;
+}
+.metrics dt + dd {
+  font: clamp(28px, 2.75vw, 44px)/1.16 var(--serif);
+  color: var(--ink);
+  letter-spacing: -0.035em;
+  margin: 8px 0 6px;
+}
+.metrics small {
+  font-size: 0.64em;
+  letter-spacing: 0;
+}
+.metrics.wide > div:nth-child(n + 3) dd:first-of-type {
+  font-size: clamp(22px, 2.2vw, 36px);
+}
+.history {
+  padding: calc(var(--pad) * 0.75) var(--pad) 0;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.history select {
+  font-size: 13px;
+  min-height: 38px;
+  padding-block: 6px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.no-chart {
+  padding: 50px 0 66px;
+  text-align: center;
+  color: var(--sub);
+  text-wrap: balance;
+}
+.period {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.stepper {
+  margin-left: -10px;
+  gap: 0;
+}
+.stepper strong {
+  font: 20px var(--serif);
+  min-width: 88px;
+  text-align: center;
+}
+.stepper button:disabled {
+  opacity: 0.3;
+}
+.period dl {
+  display: flex;
+  gap: clamp(20px, 4vw, 76px);
+}
+.period dl > div {
+  align-items: center;
+  font-size: 13px;
+}
+.period dd {
+  font: 16px var(--mono);
+}
+.period dl > div:last-child dd {
+  color: var(--accent);
+}
+.annotation {
+  font-size: 13px;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+.history .annotation {
+  padding-bottom: 20px;
+}
+.economics {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.65fr);
+  gap: 5%;
+  margin: clamp(26px, 3vw, 48px) 0;
+}
+.finances:only-child {
+  grid-column: 1/-1;
+  max-width: 720px;
+}
+.finances dl {
+  margin: 16px 0;
+}
+.finances dl > div {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.finances dd {
+  font: 15px var(--mono);
+}
+.finances small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.net dt {
+  color: var(--ink);
+}
+.net dd {
+  font-weight: 600;
+}
+.cash .dash-heading span {
+  font: 14px var(--mono);
+  color: var(--sub);
+}
+.legend {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.legend dd {
+  font-family: var(--mono);
+}
+.legend dt:before {
+  content: '';
+  display: inline-block;
+  background: var(--accent);
+  margin-right: 8px;
+  width: 9px;
+  height: 9px;
+}
+.legend > div + div dt:before,
+.bars span + span {
+  background: var(--steel);
+}
+.chart {
+  position: relative;
+  margin: 24px 12px 16px 36px;
+  height: clamp(205px, 19vw, 290px);
+  padding: 6px 0 32px;
+  font: 12px var(--mono);
+  color: var(--sub);
+  touch-action: pan-y;
+  user-select: none;
+  cursor: crosshair;
+}
+.cash .chart {
+  margin-left: 70px;
+  height: 190px;
+}
+.chart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+.plot {
+  position: relative;
+  height: 100%;
+  pointer-events: none;
+}
+.gridline,
+.plot svg,
+.selection,
+.bars {
+  position: absolute;
+  height: 100%;
+  width: 100%;
+}
+.gridline {
+  height: 0;
+  border-bottom: 1px dashed var(--line);
+}
+.gridline:first-child {
+  border-bottom-style: solid;
+}
+.gridline span {
+  position: absolute;
+  right: calc(100% + 15px);
+  transform: translateY(-50%);
+}
+.selection {
+  background: #e2eff909;
+  border-inline: 1px solid #e2eff91a;
+}
+.plot svg {
+  color: var(--accent);
+  overflow: visible;
+}
+.marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--well);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px #ff885a29;
+}
+.tick {
+  position: absolute;
+  top: calc(100% + 12px);
+  transform: translateX(-50%);
+}
+.tick.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bars,
+.bars > div {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+.bars > div {
+  flex: 1;
+  gap: min(4px, 5%);
+}
+.bars span {
+  width: min(32%, 28px);
+  background: var(--accent);
+  border-radius: 1px 1px 0 0;
+}
+.activity {
+  margin-top: 32px;
+}
+.activity ul {
+  list-style: none;
+  margin-top: 16px;
+}
+.activity li {
+  border-top: 1px solid var(--line);
+}
+.activity a {
+  display: grid;
+  grid-template-columns: 108px 64px minmax(0, 1fr) auto 18px;
+  padding: 16px 0;
+  column-gap: 16px;
+  color: var(--sub);
+}
+.activity a svg {
+  grid-column: -2;
+}
+.activity strong {
+  color: var(--ink);
+  font: 19px var(--serif);
+  overflow-wrap: anywhere;
+}
+.activity time,
+.activity .amount {
+  font: 13px var(--mono);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    row-gap: 22px;
+  }
+  .metrics > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: none;
+  }
+  .metrics > div:nth-child(even) {
+    padding-right: 0;
+  }
+  .metrics dt + dd {
+    font-size: clamp(22px, 6.5vw, 36px);
+  }
+  .economics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .period dl > div {
+    display: block;
+  }
+  .period dd {
+    text-align: left;
+    margin-top: 4px;
+  }
+}
+@media (max-width: 650px) {
+  .dashboard > .dash-heading {
+    margin-top: 4px;
+  }
+  .dashboard h1 {
+    font-size: clamp(22px, 6.45vw, 30px);
+  }
+  .visibility.plain {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .metrics {
+    margin: 16px 0 24px;
+  }
+  .metrics dt {
+    font-size: 10px;
+    letter-spacing: 0.07em;
+  }
+  .metrics dt + dd {
+    margin: 6px 0 4px;
+  }
+  .metrics dd {
+    font-size: 12px;
+  }
+  .metrics.wide > div:nth-child(n + 3) {
+    grid-column: 1/-1;
+    border-left: none;
+    padding: 0;
+  }
+  .history {
+    padding: 16px 14px 0;
+  }
+  .chart {
+    font-size: 11px;
+    margin: 24px 6px 10px 24px;
+  }
+  .gridline span {
+    right: calc(100% + 9px);
+  }
+  .period {
+    display: block;
+    padding: 0 0 12px;
+  }
+  .period dl {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .period dl > div {
+    font-size: 12px;
+  }
+  .stepper {
+    justify-content: center;
+    margin: 0;
+  }
+  .stepper strong {
+    font-size: 18px;
+  }
+  .legend {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .legend > div {
+    display: block;
+  }
+  .legend dd {
+    margin-top: 5px;
+    text-align: left;
+  }
+  .cash .chart {
+    margin-left: 54px;
+  }
+  .activity a {
+    grid-template-columns: minmax(94px, 1fr) auto 18px;
+    gap: 5px 8px;
+  }
+  .activity time {
+    grid-row: 2;
+  }
+  .activity a > span:first-of-type {
+    grid-area: 1/2;
+    justify-self: end;
+    font-size: 12px;
+  }
+  .activity .amount {
+    grid-area: 2/2;
+    text-align: right;
+  }
+  .activity a svg {
+    grid-row: 1/3;
+  }
+  .activity strong {
+    font-size: 17px;
+  }
+}
