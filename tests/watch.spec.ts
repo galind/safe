@@ -37,6 +37,15 @@ async function newWatch(page: Page, url: string, model = 'Automatic') {
   await page.getByLabel('Model *').fill(model)
 }
 
+async function expectNoHorizontalOverflow(page: Page) {
+  // The available width excludes any space reserved for a vertical scrollbar.
+  const [scrollWidth, clientWidth] = await page.evaluate(() => {
+    const root = document.documentElement
+    return [root.scrollWidth, root.clientWidth]
+  })
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+}
+
 test('Back and Forward restore sections, the search and the selected drawer', async ({ page, url }) => {
   for (const model of ['Field GMT', 'Automatic']) {
     await page.request.post(url + '/api/watches', {
@@ -564,13 +573,13 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await page.reload()
   await expect(page.locator('.card')).toHaveCount(5)
   await page.setViewportSize({ width: 320, height: 680 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await expectNoHorizontalOverflow(page)
   await page
     .locator('.card')
     .filter({ hasText: 'M'.repeat(200) })
     .click()
   await expect(page.locator('.record .stamp')).toHaveText('Y'.repeat(200) + ' · Ref. ' + 'R'.repeat(200))
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await expectNoHorizontalOverflow(page)
   await page.getByText('Add watch', { exact: true }).click()
   await expect(page.getByLabel('Brand *')).toBeFocused()
   await expect(page.getByLabel('Brand *')).toHaveValue('')
@@ -1101,5 +1110,5 @@ test('incomplete history never fabricates ownership, including an archive-only c
   await expect(page.locator('.metrics')).toContainText('1 of 2 years known')
   await page.setViewportSize({ width: 320, height: 680 })
   await page.screenshot({ path: info.outputPath('partial.png'), scale: 'css', fullPage: true })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await expectNoHorizontalOverflow(page)
 })
