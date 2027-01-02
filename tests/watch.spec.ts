@@ -372,9 +372,9 @@ test('a concurrent edit during the first upload offers recovery from the watch v
 
 test('photographs and watch icons, long names and narrow screens', async ({ page, url }, info) => {
   for (const [brand, model, reference, year] of [
-    ['Lumière', 'Régulateur', 'R 39', '1999'],
-    ['Meridian', 'Field GMT', '175/1', '2006'],
-    ['North', 'Sector', 'S-29', '1938'],
+    ['Lumière', 'Régulateur', '', ''],
+    ['Meridian', 'Field GMT', '175/1', ''],
+    ['North', 'Sector', '', '1938'],
     ['Arden', 'Classique', 'A-42', '1964'],
   ]) {
     const w = await (
@@ -395,10 +395,17 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await expect(page.locator('.brand')).toHaveCSS('font-family', /Georgia/)
   await expect(page.locator('.card strong').first()).toHaveCSS('font-family', /Georgia/)
   await expect(page.locator('.stamp').first()).toHaveCSS('font-family', /monospace/)
+  await expect(page.locator('.stamp')).toHaveText(['1964 · Ref. A-42', '1938', 'Ref. 175/1'])
+  const phone = info.project.name === 'phone'
   const columns = await page
     .locator('.card')
     .evaluateAll((cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size)
-  expect(columns).toBe(info.project.name === 'phone' ? 1 : 2)
+  expect(columns).toBe(phone ? 1 : 4)
+  const first = page.getByRole('link', { name: /Watch 1 .*Classique/ })
+  const cover = await first.locator('.photo').boundingBox()
+  const model = await first.locator('strong').boundingBox()
+  if (phone) expect(model!.x).toBeGreaterThan(cover!.x + cover!.width)
+  else expect(model!.y).toBeGreaterThan(cover!.y + cover!.height)
   await page
     .locator('.card img')
     .evaluateAll((images: HTMLImageElement[]) => Promise.all(images.map((img) => img.decode())))
@@ -407,10 +414,12 @@ test('photographs and watch icons, long names and narrow screens', async ({ page
   await expect(page.locator('.card img')).toHaveCount(1)
   const card = page.locator('.card').filter({ hasText: 'Field GMT' })
   await expect(card.locator('.plate')).toHaveText('03')
+  const photoWidth = await card.locator('.photo').evaluate((photo) => photo.clientWidth)
   await page.keyboard.press('/')
   await page.getByRole('textbox').fill('175/1')
   await expect(page.locator('.card')).toHaveCount(1)
   await expect(card.locator('.plate')).toHaveText('03')
+  expect(await card.locator('.photo').evaluate((photo) => photo.clientWidth)).toBe(photoWidth)
   await page.keyboard.press('Escape')
   await expect(page.locator('.card')).toHaveCount(4)
   await card.click()
